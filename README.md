@@ -1,0 +1,298 @@
+# rex-page-events-search
+
+A REX module that records how a search results page is laid out and used: which result blocks were on screen, how much of each and for how long, and which were clicked. It extends rex-page-events, which records the general page, tab and click events. BRIC decided each rule below.
+
+rex-search-mirror records the results a search returned: each organic result's title, displayed address and link, as the page showed them. It does not record whether a participant saw or clicked a result. This module records that: every block on the page, from the top row to the right-hand panel, how much of each was on screen and for how long, and each click with the block it was in. The records of the two modules can be joined on a result's `link`.
+
+It is its own module because it is conceptually distinct and wanted on its own: a host can record what a search showed with rex-search-mirror, add how it was seen and used with this module, or use either alone.
+
+Google is the default site, built in. A host can add other sites (see Adding a site).
+
+## Install
+
+```
+npm install github:bric-digital/rex-page-events-search
+```
+
+Entry points:
+
+- `@bric/rex-page-events-search/browser`: the browser part, which records. Import it in the host's browser bundle.
+- `@bric/rex-page-events-search/service-worker`: the service worker part, which adds `tab_id`, `window_id` and `date` to each record and passes it to rex-core's event bus. Import it in the host's service worker.
+
+Reference each imported plugin in the entry file, for example by logging it, so the bundler keeps it.
+
+## What a host must provide
+
+- **rex-page-events.** It comes in through this package: importing either part also registers the matching part of rex-page-events.
+- **rex-page-manipulation with the label rules.** The module finds blocks by the label classes that rex-page-manipulation adds to the page. The host loads rex-page-manipulation and puts the label rules below in its `page_manipulation` configuration. Without them the module records page views with no blocks.
+- **Host permissions.** The manifest needs `https://www.google.com/*`. Each added site needs its own host permission in the host's manifest, and each one changes the install warning. The module requests no permissions.
+- **Configuration.** `page_events_search.enabled: true`. The module is off without it.
+
+## Label rules
+
+These are the rules for Google, as a `page_manipulation` section. A host that already has a `page_manipulation` section adds the block under `page_elements` to it.
+
+```json
+{
+  "enabled": true,
+  "page_elements": [
+    {
+      "base_url": "https://www.google.com/search",
+      "actions": [
+        {
+          "selector": ":has(> #center_col) > :not(#center_col, #rhs):not(script, style, noscript, link, meta, template):has(img), :has(> #center_col) > :not(#center_col, #rhs):not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\"))",
+          "action": "add_class",
+          "class_name": "rex-serp-block-top"
+        },
+        {
+          "selector": "#tads > *:not(script, style, noscript, link, meta, template):has(img), #tads > *:not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\")), #rso > :not(:has(> :has([data-rpos]) ~ :has([data-rpos]))):not(script, style, noscript, link, meta, template):has(img), #rso > :not(:has(> :has([data-rpos]) ~ :has([data-rpos]))):not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\")), #rso > :has(> :has([data-rpos]) ~ :has([data-rpos])) > *:not(script, style, noscript, link, meta, template):has(img), #rso > :has(> :has([data-rpos]) ~ :has([data-rpos])) > *:not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\")), #bottomads > *:not(script, style, noscript, link, meta, template):has(img), #bottomads > *:not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\")), #bres > * > *:not(script, style, noscript, link, meta, template):has(img), #bres > * > *:not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\"))",
+          "action": "add_class",
+          "class_name": "rex-serp-block-main"
+        },
+        {
+          "selector": "#rhs:not(script, style, noscript, link, meta, template):has(img), #rhs:not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\"))",
+          "action": "add_class",
+          "class_name": "rex-serp-block-right"
+        },
+        {
+          "selector": "[role=\"dialog\"]:has(#local-place-viewer)",
+          "action": "add_class",
+          "class_name": "rex-serp-local-panel"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `rex-serp-block-top`, `rex-serp-block-main` and `rex-serp-block-right` mark the candidate blocks of the top row, the main column and the right-hand panel. Candidates are taken in that order. A candidate inside another candidate is part of the outer one, and a candidate with no shown text or image is skipped.
+- `rex-serp-local-panel` marks the dialog that shows a local pack listing (see Local pack panel).
+
+## Adding a site
+
+A site is a subclass of `SearchSite`, registered with the browser part:
+
+```ts
+import searchPlugin, { SearchSite, type BlockRules } from '@bric/rex-page-events-search/browser'
+
+class ExampleSite extends SearchSite {
+  identifier(): string { return 'example' }
+  onSite(location: Location): boolean { return location.host === 'search.example.org' && location.pathname === '/results' }
+  extractQuery(location: Location): string { return new URL(location.href).searchParams.get('q') ?? '' }
+  recordedUrlParameters(): string[] { return ['q'] }
+  labelClassPrefix(): string { return 'example-' }
+  blockRules(): BlockRules { /* labels, types, fields and flags */ }
+}
+
+searchPlugin.registerSearchSite(new ExampleSite())
+```
+
+- `identifier()` names the site. It is the `engine` of every record and the key of the site's settings under `page_events_search.sites`.
+- `onSite(location)` says whether a page is one of the site's results pages. The first registered site that matches records the page; Google is first.
+- `extractQuery(location)` gives the query, and `recordedUrlParameters()` the address parameters kept in `search_url`.
+- `labelClassPrefix()` is the start of every label class the site's rules add. Adding such a class to the page makes the module look at the page again at once. A site without a prefix does not start, and the module logs that it could not start.
+- `blockRules()` gives the block labels with their columns, the ordered block types, the fields and flags, the types that carry fields, and the heading selector.
+- `linkRole`, `itemPosition` and `panelBlockType` are optional. Without them a click records no `link_role` or `item_position`, and a click outside every block is `type: none`.
+
+The host also adds the site's host permission to its manifest, a `page_manipulation` rule block for the site's pages, and any settings under `page_events_search.sites.<identifier>`.
+
+## Configuration
+
+The browser part reads the configuration when a page loads, so a change reaches pages loaded after it, not pages already open. Every setting has a default, and a site entry sets only what a study changes. Settings are merged in this order: the defaults, then `sites.default`, then the site's own entry, such as `sites.google`.
+
+```json
+"page_events_search": {
+  "enabled": true,
+  "sites": {
+    "default": { "record_clicks": true },
+    "google": { "unclaimed_block_types": [] }
+  }
+}
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | When false the module records nothing. |
+| `debug` | `false` | Log the module's configuration to the page console. |
+| `sites.<site>.visibility_step` | `0.02` | Exposure is reported at every multiple of this share of a block. |
+| `sites.<site>.coalesce_ms` | `250` | Visibility changes for one block within this many milliseconds become one exposure record, with the latest values. |
+| `sites.<site>.record_clicks` | `true` | Record clicks. When false, clicks are neither recorded nor claimed. |
+| `sites.<site>.compensate_sticky_header` | `true` | Leave a fixed or sticky header out of the visible area. |
+| `sites.<site>.unclaimed_block_types` | `[]` | Block types whose clicks are recorded but not claimed (see Claims). |
+| `sites.<site>.query_check_ms` | `500` | Milliseconds between checks for a new search in the same tab. |
+| `sites.<site>.block_check_ms` | `250` | After the page changes, its blocks are checked again within this many milliseconds. |
+
+`<site>` is `default` or a site's identifier. `config.sample.json` lists every setting with its default.
+
+### Rule overrides
+
+Google's rules ship as module defaults, and a study can adjust them during data collection without a new release. Overrides are read only from a site's own entry, such as `sites.google`. An override under `sites.default` is ignored and logged. Sites added by a host take no overrides unless they implement `configured`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `host` | `www.google.com` | The host of the site's results pages, compared in lower case. |
+| `path` | `/search` | The path of the site's results pages. A link to this host and path has `link_role: search`. |
+| `query_parameter` | `q` | The address parameter that holds the query. |
+| `recorded_url_parameters` | `q`, `udm`, `tbm`, `start` | The address parameters kept in `search_url`. Configuration can only remove parameters from the default list; a parameter not in it is ignored and logged. The query parameter is always kept, in the place of `q`. |
+| `link_texts.<role>` | `Website`, `Schedule`, `Directions`, `Call` and `Call us` | For `website`, `schedule`, `directions` and `call`: the whole link texts that give a link that role. A configured list replaces the default list. |
+| `block_types` | Google's list, in `config.sample.json` | The block types in the order they are tried. The first type that matches a block gives its `type`; a block no type matches is `unknown`. A configured list replaces the default list whole, in its own order. |
+| `fields.<name>` | Google's fields, in `config.sample.json` | How a recorded field is read: `selector` (a jQuery selector for the element inside the block), `attribute` (the attribute that holds the value; without it, the element's text) and `enabled` (when `false`, the field is recorded as `null`). Only `link`, `title`, `citation` and `site_name` can be changed. |
+| `block_labels.<name>` | `top`, `main` and `right`, in `config.sample.json` | A label class that marks candidate blocks (`class_name`) and the `column` recorded for them. An override replaces the parts it gives, a new name adds a label (with both parts), and `enabled: false` removes one. Labels are taken in their order, new ones last. |
+| `panel` | `rex-serp-local-panel`, `local_pack` | The label class on a panel outside every block (`class_name`), and the block type a click in it counts for when no block was clicked before it (`block_type`). |
+| `flags.<name>` | Google's flags, in `config.sample.json` | `selector`: a CSS selector; the flag is `true` when an element inside the block matches it. Only `contains_ads` can be changed. |
+
+Each block type has a `name` and any of these conditions. `has_all` must hold if given; of the others, any one is enough.
+
+- `has`: a CSS selector that must match an element inside the block.
+- `has_all`: a list of CSS selectors that must each match an element inside the block.
+- `is`: a CSS selector the block itself must match.
+- `first_heading`: a jQuery selector the block's first heading must match. It can use rex-core's pseudo-selectors, such as `:trimmedTextEquals`, whose argument is a regular expression matched against the whole text.
+- `any_heading`: the same, for any heading in the block.
+
+A changed label class also needs the host's label rules to add it. Adding any configured label class to the page makes the module look at the page again at once, as a class with the site's prefix does.
+
+The way a link's role and a listing's `item_position` are worked out stays in code; only the texts they look for can be configured.
+
+Configuration cannot add a field or a flag: a new name is ignored and logged, and the record keeps the same keys. A field or flag override changes only the items it names. A selector can still point an existing name at any element, so code review decides which names are recorded, and the configuration decides their content.
+
+A configured list pins the rules: a later change to the module's default list does not reach a host that configured its own list, for example by copying the one in `config.sample.json`.
+
+Overrides are checked once, when the page loads. Each configured selector is tried on a small element with text, with the engine it runs in: the browser's own for `has`, `has_all`, `is` and flags, jQuery for headings and fields. An unusable override is ignored, its default is kept, and a warning names it. For `block_types`, one unusable item makes the whole list ignored, because a partial list would change the order. A rule that passes that check but fails on a page switches that page to the default rules, with one warning, until the page is loaded again.
+
+Changing a rule during a study changes what a recorded value, such as `type`, means from that point. Collectors built on rex-data-collection, such as rex-local-download, store a `configuration-hash` in each record's metadata, which tells which configuration a record was made under.
+
+## Records
+
+Each record is `{ name, payload }`, the shape rex-search-mirror uses. Every payload has:
+
+| Field | Meaning |
+|---|---|
+| `page_view_id` | One results page view: from the page load, a new search in the same tab, or a return through the back and forward cache, until the page is left or the next search starts. |
+| `query` | The page view's query. |
+| `engine` | The site's identifier, such as `google`. |
+| `t` | Milliseconds since the page view started. |
+| `tab_id`, `window_id` | The tab and window, added by the service worker part. Join with rex-page-events on `tab_id` and time. |
+| `date` | The time the service worker part received the record, in epoch milliseconds. |
+
+### Page record (`page-events-search-page`)
+
+`phase` is `start` or `end`. A start record also has `start_reason` (`load`, `query_change` or `bfcache_restore`), `search_url` (the page address with only the recorded parameters kept), `viewport_width`, `viewport_height`, `tab_visible` and `window_focused`. After a search in the same tab, the old results stay in the page until the site replaces them; they are not found again in the new page view.
+
+### Block record (`page-events-search-block`)
+
+`change` is `found`, `moved`, `retyped`, `removed` or `restored`. The record also has `block_id`, `type`, `column` (`top`, `main` or `right` for Google), `position` (1-based, in page order), `type_position` (1-based, among blocks of the same type), the fields `link`, `title`, `citation` and `site_name`, and the flag `contains_ads`. Fields are null except for `organic` blocks.
+
+On Google, types are checked in order, most specific first, and the first match wins. A sponsored listing does not make a block an ad; `contains_ads` records it. Heading text is matched with rex-core's `:trimmedTextEquals`, whose argument is a regular expression matched against the whole text. `site_name` is found by the page's structure, because Google obfuscates its class names.
+
+### Exposure record (`page-events-search-exposure`)
+
+`block_id`, `type`, `position`, `link`, `fraction` (the share of the block on screen, below any sticky header), `visible_px`, `viewport_height`, `header_px` and `tab_visible`. When a page view ends, every block still on screen gets a record with `fraction` 0, so each exposure run has an end.
+
+### State record (`page-events-search-state`)
+
+`state` is `hidden`, `visible`, `blur` or `focus`: the tab was hidden or shown, or the window lost or gained focus.
+
+### Header record (`page-events-search-header`)
+
+`header_px`: the height of whatever is pinned across the top of the viewport, measured when the page view starts and after scrolling or resizing.
+
+### Click record (`page-events-search-click`)
+
+A link is an `a[href]` element or an element with `role="link"`.
+
+Each click on the results page makes one `page-events-search-click` record. This includes right clicks, clicks with other buttons, and clicks outside every block. The record has no button field. The button is `click_type` on rex-page-events' `click` record, which shares the `click_id`. Counting click-through from these records alone counts every right click and every click on blank space, so join on `click_id` and filter on `click_type`.
+
+| Field | Meaning |
+|---|---|
+| `click_id` | The same ID as the `click_id` on rex-page-events' `click` record for that click. A `link_follow` and `link_follow_end` for the click carry it too. |
+| `type` | The type of the block the click is in, or `none` outside every block. |
+| `block_id`, `position`, `link` | The block's ID, its position on the page and its link. Absent when `type` is `none`. |
+| `on_link` | Whether the click was on a link with an address (`a[href]`). A click on a `role="link"` element, such as a panel Directions link, records `on_link: false`. |
+| `link_role` | Which part of a result the click was on, for any link, and for a Call button that is not a link. Absent otherwise. A panel Directions link (`role="link"`) records `on_link: false` and `link_role: directions`. |
+| `item_position` | The 1-based position of the local pack listing the click is in. Absent outside a local pack listing. |
+| `page_view_id`, `query`, `engine`, `t` | The results page view, its query, the site and the milliseconds since the view started. |
+
+A click outside every block, such as a click on the menu at the top right, has `type: none` and no block fields. A click inside a dialog that is not the local pack panel is also `type: none`.
+
+#### link_role
+
+| Value | The click was on |
+|---|---|
+| `main` | A result's title link: a link around an `h3`, or a link inside a heading, as in Sponsored Results ads. A click on the title text or an image inside the link counts for the link. |
+| `website` | A Website button. |
+| `directions` | A Directions link, or any link to Google Maps directions. |
+| `call` | A `tel:` link, or a button or other control labeled Call or Call us, such as an ad's Call us. A control that is not a link records `on_link: false` and is not claimed, since it opens no page. |
+| `schedule` | A Schedule link, such as one in an ad. |
+| `search` | A link to the results page (`/search` on www.google.com) from any block: a follow-up search, such as one in People also search for, People also ask or an AI answer, or a local pack's More places. Claimed like any other link. Its follow times the new results page until the person leaves it, or until its address changes to another allowed page, which on Google can happen at once (`end_reason: allow_listed_page`). |
+| `sitelink` | Another link inside an organic result. |
+| `other` | Any other link in a block that is not organic. |
+
+The role comes from the link that encloses the click. Website, Directions, Schedule and Call are recognized by their English text, which `link_texts` can change (see Rule overrides).
+
+#### item_position
+
+A local pack lists several businesses. `item_position` is the 1-based place of the listing a click was in, counted among the pack's listings in page order. A listing is recognized as the outermost element in the pack that holds the click and exactly one Directions link.
+
+#### Local pack panel
+
+Clicking a local pack listing opens a panel. Other blocks can open the same panel, such as a business named in a People also ask answer. Google shows it in a dialog outside every block. The host's label rules label that dialog with `rex-serp-local-panel`:
+
+```json
+{
+  "selector": "[role=\"dialog\"]:has(#local-place-viewer)",
+  "action": "add_class",
+  "class_name": "rex-serp-local-panel"
+}
+```
+
+A click inside the labeled panel is recorded as a click in the block last clicked in this page view, which is the block that opened it. When that block is a local pack, the click carries the `item_position` of the listing last clicked in it. A click in the panel before any block was clicked, for example when the panel was opened from the keyboard, is recorded as a click in the local pack with no `item_position`. Without the rule in the configuration, a panel click is `type: none`.
+
+## Claims
+
+The module tells rex-page-events which clicks are search results. A click is claimed when it is on a link, as defined above, inside a block, or inside the local pack panel. The claim carries no destination: the record's `click_id` and `claimed: true` on the `click` record say it was a result, and the page the browser loaded is what link following records.
+
+- Every block type is claimable. `unclaimed_block_types` on a site lists block types whose clicks are recorded but not claimed. The default is an empty list.
+- A click outside every block is never claimed.
+- A click that is not on a link is never claimed. A `role="link"` element is a link, so a click on one is claimed even though `on_link` is false.
+
+## When `enabled` changes
+
+The browser part checks `enabled` when a page loads. A page loaded while `enabled` is false installs no listener and records nothing. A page already open when `enabled` turns false keeps recording until it is closed, so its records end normally. The service worker part passes on every record it receives.
+
+## Logging
+
+Lines start with `[rex-page-events-search]`.
+
+- `Requires ...`, naming rex-page-events, in the console of every page the browser part runs on, and in the service worker console, when the module starts.
+- `Configuration:`, with the module's section, in the page console when `debug` is true.
+- `no block labels in this page view`, when a page view ends without any block label: the label rules did not run or did not match. It is logged at the debug level, which Chrome's console hides by default.
+- `could not start` and `sendMessage failed`, also at the debug level.
+- A warning, which Chrome's console shows by default, for each ignored override, naming it, and for a configured rule that failed on a page.
+
+## Limits
+
+- By default, Website, Directions, Schedule and Call are recognized by their English text (a link to `/maps/dir` is recognized for Directions whatever the language). On a Google page in another language, a Website or Schedule button is recorded as `main` or `other`, a Directions link without a Maps address as `other`, and a Call button gets no role.
+- A panel click with no block clicked first counts for the local pack and has no `item_position`.
+- A panel click counts for the block last clicked, even if the panel was opened some other way after that click.
+- A click is not seen by either module when a page listener on `window` that runs first stops the event.
+- A listing is found by its Directions link. A listing without one has no `item_position`.
+- A link inside a shadow root is not seen as a link.
+- Exposure is reported in steps of `visibility_step`, and changes within `coalesce_ms` become one record, so a block that passes the screen faster than that may get fewer records.
+- The sticky header is found by sampling three points along the top edge of the viewport. Something pinned there that is narrower than half the viewport, or that reaches the middle of the viewport or lower, is not counted as a header.
+- The browser part waits for rex-core's configuration for 60 seconds, then a further second, and then records nothing on that page. Nothing is recorded before the configuration arrives.
+- A page that Chrome prerenders is recorded only once it is shown.
+- After the page changes, the blocks are checked within `block_check_ms`, even when the page keeps changing, so a page that never settles is still checked.
+
+## Testing
+
+```
+npm install
+npx playwright install chromium
+npm test
+```
+
+`npm test` builds the test extension in `tests/extension/` and runs the specs in `tests/specs/` against saved Google pages in `tests/fixtures/`, served with every other request blocked. `npm run build` type-checks the source, and `npm run lint` lints it. Tests run one at a time, because each starts its own browser with the test extension installed.
+
+## License
+
+Apache 2.0. See `LICENSE`.

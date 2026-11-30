@@ -1,0 +1,383 @@
+import { readFile } from 'node:fs/promises'
+import { test, expect, openTestHome, openSearch, readFixture, recordedEvents, searchEvents, clearRecordedEvents } from './fixtures.js'
+
+const SLUGS = [
+  ['gyms-near-me', 'gyms near me'], ['pizza-delivery', 'pizza delivery'], ['best-hotels-in-chicago', 'best hotels in chicago'],
+  ['buy-running-shoes', 'buy running shoes'], ['how-do-vaccines-work', 'how do vaccines work'], ['how-to-tie-a-tie', 'how to tie a tie'],
+  ['weather-tomorrow', 'weather tomorrow'], ['youtube', 'youtube'], ['election-news', 'election news'],
+  ['best-hotels-in-chicago-sponsored', 'best hotels in chicago'], ['best-pizzas-in-london', 'best pizzas in london'],
+]
+
+// Latest known state of each block in the most recent page view: found, then any moved, retyped or removed.
+async function currentBlocks(serviceWorker) {
+  const events = await searchEvents(serviceWorker, 'block')
+  const pageViewId = events.at(-1)?.page_view_id
+  const byId = new Map()
+
+  for (const event of events.filter((e) => e.page_view_id === pageViewId)) {
+    byId.set(event.block_id, event)
+  }
+
+  return [...byId.values()].filter((block) => block.change !== 'removed').sort((a, b) => a.position - b.position)
+}
+
+async function latestExposure(serviceWorker, blockId) {
+  const events = (await searchEvents(serviceWorker, 'exposure')).filter((event) => event.block_id === blockId)
+  const last = events.at(-1)
+
+  return last && { fraction: last.fraction, visible_px: last.visible_px }
+}
+
+const organic = (title, height = 300) => `<div style="height:${height}px" data-rpos="1"><a href="/goto?${encodeURIComponent(title)}"><h3>${title}</h3></a><cite>https://${title.toLowerCase()}.example › page</cite><span class="more">Show more</span></div>`
+// Heading margins are zeroed so each block's box is exactly its height (a first child's margin would collapse through it).
+const SYNTHETIC = (extraTop = '') => `<!doctype html><style>h2, h3 { margin: 0 }</style><body style="margin:0">${extraTop}<div id="rcnt"><div id="center_col"><div id="rso">
+  ${organic('Alpha')}${organic('Beta')}${organic('Gamma', 1800)}<div style="height:2000px">filler block</div>
+  </div></div></div></body>`
+
+test('configured typing reproduces the expected block list on every fixture', async ({ context, extensionId, serviceWorker }) => {
+  test.setTimeout(120000)
+  await openTestHome(context, extensionId)
+
+  for (const [slug, query] of SLUGS) {
+    await clearRecordedEvents(serviceWorker)
+    const expected = JSON.parse(await readFixture(`${slug}.expected.json`))
+    const page = await openSearch(context, await readFixture(`${slug}.html`), query)
+
+    await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { message: slug, timeout: 10000 }).toBe(expected.length)
+    const blocks = await currentBlocks(serviceWorker)
+    expect(blocks.map((block) => [block.type, block.column, block.contains_ads]), slug).toEqual(expected)
+    await page.close()
+  }
+})
+
+test('an AI Overview is typed by any of its headings, and one inside People also ask stays part of that block', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const heading = (text) => `<div role="heading">${text}</div>`
+  const html = `<!doctype html><body><div id="rcnt">
+    <div>${heading('Some City')}${heading('AI Mode Conversation')}${heading('AI Overview')}<p>An answer written by the search engine.</p></div>
+    <div id="center_col"><div id="rso">
+      <div>${heading('People also ask')}<div>${heading('AI Overview')}<p>An answer to one of the questions.</p></div></div>
+      ${organic('Alpha')}
+    </div></div></div></body>`
+
+  await openSearch(context, html, 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(3)
+  expect((await currentBlocks(serviceWorker)).map((block) => [block.type, block.column])).toEqual([
+    ['ai_overview', 'top'], ['people_also_ask', 'main'], ['organic', 'main'],
+  ])
+})
+
+test('organic blocks carry the Search Mirror fields; others carry none', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(13)
+  const blocks = await currentBlocks(serviceWorker)
+  const first = blocks.find((block) => block.type === 'organic')
+  expect(first).toMatchObject({ title: 'JAD 10 GOR Hox sul Taknox, WEN - Piffim 3311 - Qua', query: 'gyms near me', engine: 'google' })
+  expect(first.citation).toMatch(/^https:\/\/www\.site-\d+\.example/)
+  expect(first.link).toMatch(/^\/goto\?/)
+  expect(blocks.filter((block) => block.type !== 'organic').every((block) => block.link === null && block.title === null)).toBe(true)
+  expect(typeof first.tab_id).toBe('number')
+  expect(typeof first.date).toBe('number')
+})
+
+test('visibility is recorded as share and pixels, and follows scrolling', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic', { width: 800, height: 600 })
+
+  await expect.poll(() => latestExposure(serviceWorker, 'b1')).toEqual({ fraction: 1, visible_px: 300 })
+  await expect.poll(() => latestExposure(serviceWorker, 'b3')).toEqual({ fraction: 0, visible_px: 0 })
+  await page.evaluate(() => window.scrollTo({ top: 450, behavior: 'instant' }))
+  await expect.poll(() => latestExposure(serviceWorker, 'b2')).toEqual({ fraction: 0.5, visible_px: 150 })
+  await expect.poll(() => latestExposure(serviceWorker, 'b3')).toEqual({ fraction: 0.25, visible_px: 450 })
+  await page.evaluate(() => window.scrollTo({ top: 900, behavior: 'instant' }))
+  await expect.poll(() => latestExposure(serviceWorker, 'b3')).toEqual({ fraction: 0.33, visible_px: 600 })
+})
+
+test('a fixed header is excluded from the visible area', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const header = '<div style="position:fixed;top:0;left:0;right:0;height:100px;background:#fff">search bar</div><div style="height:100px"></div>'
+  const page = await openSearch(context, SYNTHETIC(header), 'synthetic', { width: 800, height: 600 })
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'header')).at(-1)?.header_px).toBe(100)
+  await expect.poll(() => latestExposure(serviceWorker, 'b1')).toEqual({ fraction: 1, visible_px: 300 })
+  // After scrolling 200 px the first block spans -100 to 200 on screen; only 100 to 200 is below the header.
+  await page.evaluate(() => window.scrollTo({ top: 200, behavior: 'instant' }))
+  await expect.poll(() => latestExposure(serviceWorker, 'b1')).toEqual({ fraction: 0.33, visible_px: 100 })
+})
+
+test('a same-tab search starts a new page view that does not reuse the old results', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'first query')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await page.evaluate(() => history.pushState({}, '', '/search?q=second+query&rllag=1,2,3'))
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).filter((event) => event.phase === 'start').length).toBe(2)
+  await page.evaluate(() => { document.getElementById('rso').innerHTML = '<div><a href="/goto?n"><h3>New</h3></a><cite>https://new.example</cite></div>' })
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).map((block) => block.title)).toEqual(['New'])
+
+  // The old results were still in the page when the new view began; none may be found again.
+  const secondView = (await searchEvents(serviceWorker, 'page')).find((event) => event.start_reason === 'query_change').page_view_id
+  const foundInSecond = (await searchEvents(serviceWorker, 'block')).filter((event) => event.page_view_id === secondView && event.change === 'found')
+  expect(foundInSecond.map((event) => event.title)).toEqual(['New'])
+
+  // The old view's end and the new view's start can share a millisecond, so compare per page view, not by order.
+  const pages = await searchEvents(serviceWorker, 'page')
+  const byView = Object.values(Object.groupBy(pages, (event) => event.page_view_id))
+    .map((events) => events.map((event) => [event.phase, event.start_reason ?? null, event.query]).sort())
+  expect(byView.sort()).toEqual([
+    [['end', null, 'first query'], ['start', 'load', 'first query']],
+    [['start', 'query_change', 'second query']],
+  ])
+  expect(pages.find((event) => event.start_reason === 'query_change').search_url).toBe('https://www.google.com/search?q=second+query')
+})
+
+test('late, removed and moved blocks are recorded', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await page.evaluate(() => {
+    const late = document.createElement('div')
+    late.innerHTML = '<h2>People also ask</h2><p>late</p>'
+    document.getElementById('rso').prepend(late)
+  })
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).map((block) => [block.block_id, block.type, block.position]).slice(0, 2))
+    .toEqual([['b5', 'people_also_ask', 1], ['b1', 'organic', 2]])
+  await page.evaluate(() => document.querySelector('#rso h3').closest('#rso > *').remove())
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).some((event) => event.change === 'removed' && event.block_id === 'b1')).toBe(true)
+})
+
+test('clicks record the block and whether they landed on a link', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.locator('h3', { hasText: 'Alpha' }).click()
+  await page.locator('.more').first().click()
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'click')).map((event) => [event.block_id, event.on_link, event.link]))
+    .toEqual([['b1', true, '/goto?Alpha'], ['b1', false, '/goto?Alpha']])
+})
+
+test('turning the module off in configuration stops its records', async ({ context, extensionId, serviceWorker }) => {
+  const home = await openTestHome(context, extensionId)
+  await home.evaluate(async () => {
+    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    configuration.page_events_search.enabled = false
+    await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
+  })
+
+  const pageLog = []
+  context.on('console', (message) => pageLog.push(message.text()))
+  await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
+
+  // Control: the module's browser half logs when it starts, so the page was processed while it was off.
+  await expect.poll(() => pageLog.some((text) => text.startsWith('[rex-page-events-search] Requires')), { timeout: 15000 }).toBe(true)
+  await home.waitForTimeout(3500)
+  const names = (await recordedEvents(serviceWorker)).map((event) => event.name)
+  expect(names.some((name) => name.startsWith('page-events-search'))).toBe(false)
+})
+
+// Built from the structure Google uses for a standard and a rich organic result: the site line
+// sits in the div just before the div that holds the cite. A rich result's cite holds statistics.
+const resultLink = (title, siteName, cite) => `<a href="/goto?${encodeURIComponent(title)}"><h3>${title}</h3><br><div><div><span aria-hidden="true"></span><div><div><span>${siteName}</span></div><div><cite role="text">${cite}</cite></div></div></div></div></a>`
+const STANDARD_AND_RICH = `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso">
+  <div data-rpos="1">${resultLink('Standard result', 'Splunk Community', 'https://community.splunk.com<span role="text"> › Splunk-Search</span>')}</div>
+  <div data-rpos="2">${resultLink('Rich result', 'TikTok · DropLabs', '142.8K+ views · 1 month ago')}</div>
+  </div></div></div></body>`
+
+test('an organic result records its address only when it shows one, and always its shown site name', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, STANDARD_AND_RICH, 'site names')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(2)
+  const [standard, rich] = await currentBlocks(serviceWorker)
+  expect(standard).toMatchObject({ type: 'organic', citation: 'https://community.splunk.com › Splunk-Search', site_name: 'Splunk Community' })
+  expect(rich).toMatchObject({ type: 'organic', citation: null, site_name: 'TikTok · DropLabs' })
+})
+
+test('a page view records whether its window had focus when it started', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic', { width: 800, height: 600 })
+  const hasFocus = await page.evaluate(() => document.hasFocus())
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).find((event) => event.phase === 'start')?.window_focused).toBe(hasFocus)
+})
+
+// A local pack holding a sponsored listing, and an ad shaped like an organic result.
+const SPONSORED_LOCAL_PACK = `<!doctype html><body><div id="rcnt">
+  <div><h2>Businesses</h2><div data-text-ad="1"><a href="/aclk?sponsored-gym">Sponsored gym</a></div><a href="/search?q=gyms&amp;udm=local">More businesses</a></div>
+  <div id="center_col"><div id="tads"><div><div data-text-ad="1"><a href="/aclk?ad"><h3>Gym ad</h3></a><cite>https://ad.example</cite></div></div></div>
+  <div id="rso">${organic('Alpha')}</div></div></div></body>`
+
+test('a local pack holding a sponsored listing is typed local_pack, with its ads flagged', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, SPONSORED_LOCAL_PACK, 'gyms near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(3)
+  const blocks = await currentBlocks(serviceWorker)
+  expect(blocks.map((block) => [block.type, block.column, block.contains_ads])).toEqual([
+    ['local_pack', 'top', true],
+    ['ad', 'main', true],
+    ['organic', 'main', false],
+  ])
+})
+
+test('the test bundle holds one copy of rex-core', async () => {
+  const bundle = await readFile(new URL('../extension/js/browser/bundle.js', import.meta.url), 'utf8')
+
+  expect(bundle.split('REXClientModule (overrride in subclasses)').length - 1).toBe(1)
+})
+
+test('with labeling off, a page view is recorded with no blocks, and the missing labels are logged when it ends', async ({ context, extensionId, serviceWorker }) => {
+  const home = await openTestHome(context, extensionId)
+  await home.evaluate(async () => {
+    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    configuration.page_manipulation.enabled = false
+    await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
+  })
+
+  const pageLog = []
+  context.on('console', (message) => pageLog.push(message.text()))
+  const page = await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).some((event) => event.phase === 'start'), { timeout: 15000 }).toBe(true)
+  await page.waitForTimeout(3000)
+  expect(await searchEvents(serviceWorker, 'block')).toEqual([])
+
+  await page.evaluate(() => history.pushState({}, '', '/search?q=second+query'))
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).filter((event) => event.phase === 'start').length, { timeout: 5000 }).toBe(2)
+  await page.waitForTimeout(500)
+  expect(pageLog.filter((text) => text.startsWith('[rex-page-events-search] no block labels'))).toHaveLength(1)
+})
+
+test('a block added after load is found once it is labeled', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBeGreaterThan(0)
+  await page.waitForTimeout(1000)
+
+  await page.evaluate(() => {
+    document.querySelector('#rso').insertAdjacentHTML('beforeend', '<div data-rpos="9"><a href="/late"><h3>Late</h3></a><cite>https://late.example</cite></div>')
+  })
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).some((event) => event.change === 'found' && event.title === 'Late' && event.type === 'organic'), { timeout: 2000 }).toBe(true)
+})
+
+test('a page_manipulation section that cannot be read still lets page views be recorded', async ({ context, extensionId, serviceWorker }) => {
+  const home = await openTestHome(context, extensionId)
+  await home.evaluate(async () => {
+    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    configuration.page_manipulation.page_elements = {}
+    await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
+  })
+
+  await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).some((event) => event.phase === 'start'), { timeout: 15000 }).toBe(true)
+})
+
+test('a block is recorded as found right after its label is added', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBeGreaterThan(0)
+  await page.waitForTimeout(1000)
+
+  await page.evaluate(() => {
+    document.querySelector('#rso').insertAdjacentHTML('beforeend', '<div id="late" data-rpos="9"><a href="/late"><h3>Late</h3></a><cite>https://late.example</cite></div>')
+  })
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).some((event) => event.title === 'Late'), { timeout: 5000 }).toBe(true)
+  const labeledAt = await page.evaluate(() => Math.min(...Array.from(document.getElementById('late').attributes)
+    .filter((attribute) => attribute.name.startsWith('data-rex-classes-added-'))
+    .map((attribute) => Number(attribute.value))))
+  const found = (await searchEvents(serviceWorker, 'block')).find((event) => event.title === 'Late')
+
+  expect(Number.isFinite(labeledAt)).toBe(true)
+  expect(found.date - labeledAt).toBeLessThan(150)
+})
+
+test('with labeling on, the missing labels are not logged when the page view ends', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const pageLog = []
+  context.on('console', (message) => pageLog.push(message.text()))
+  const page = await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 15000 }).toBeGreaterThan(0)
+  await new Promise((resolve) => setTimeout(resolve, 2000))
+
+  await page.evaluate(() => history.pushState({}, '', '/search?q=second+query'))
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).filter((event) => event.phase === 'start').length, { timeout: 5000 }).toBe(2)
+  await page.waitForTimeout(500)
+  expect(pageLog.filter((text) => text.startsWith('[rex-page-events-search] no block labels'))).toEqual([])
+})
+
+test('a page view whose block label appears after it starts logs no missing labels when it ends', async ({ context, extensionId, serviceWorker }) => {
+  const home = await openTestHome(context, extensionId)
+  await home.evaluate(async () => {
+    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    configuration.page_manipulation.enabled = false
+    await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
+  })
+
+  const pageLog = []
+  context.on('console', (message) => pageLog.push(message.text()))
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).some((event) => event.phase === 'start'), { timeout: 15000 }).toBe(true)
+  await page.waitForTimeout(1000)
+
+  await page.evaluate(() => document.querySelector('[data-rpos]').classList.add('rex-serp-block-main'))
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).some((event) => event.change === 'found' && event.title === 'Alpha'), { timeout: 2000 }).toBe(true)
+
+  await page.evaluate(() => history.pushState({}, '', '/search?q=second+query'))
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).filter((event) => event.phase === 'start').length, { timeout: 5000 }).toBe(2)
+  await page.waitForTimeout(500)
+  expect(pageLog.filter((text) => text.startsWith('[rex-page-events-search] no block labels'))).toEqual([])
+})
+
+test('with labeling off, the missing labels are logged once per page view', async ({ context, extensionId, serviceWorker }) => {
+  const home = await openTestHome(context, extensionId)
+  await home.evaluate(async () => {
+    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    configuration.page_manipulation.enabled = false
+    await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
+  })
+
+  const pageLog = []
+  context.on('console', (message) => pageLog.push(message.text()))
+  const page = await openSearch(context, SYNTHETIC(), 'first query')
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).filter((event) => event.phase === 'start').length, { timeout: 15000 }).toBe(1)
+
+  await page.evaluate(() => history.pushState({}, '', '/search?q=second+query'))
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).filter((event) => event.phase === 'start').length, { timeout: 5000 }).toBe(2)
+  await page.waitForTimeout(1000)
+
+  await page.evaluate(() => history.pushState({}, '', '/search?q=third+query'))
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).filter((event) => event.phase === 'start').length, { timeout: 5000 }).toBe(3)
+  await page.waitForTimeout(500)
+  expect(pageLog.filter((text) => text.startsWith('[rex-page-events-search] no block labels'))).toHaveLength(2)
+})
+
+test('with no page_manipulation section, page views are still recorded and the missing labels are logged', async ({ context, extensionId, serviceWorker }) => {
+  const home = await openTestHome(context, extensionId)
+  await home.evaluate(async () => {
+    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    delete configuration.page_manipulation
+    await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
+  })
+
+  const pageLog = []
+  context.on('console', (message) => pageLog.push(message.text()))
+  const page = await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).some((event) => event.phase === 'start'), { timeout: 15000 }).toBe(true)
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+
+  await page.evaluate(() => history.pushState({}, '', '/search?q=second+query'))
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).filter((event) => event.phase === 'start').length, { timeout: 5000 }).toBe(2)
+  await page.waitForTimeout(500)
+  expect(pageLog.filter((text) => text.startsWith('[rex-page-events-search] no block labels'))).toHaveLength(1)
+})

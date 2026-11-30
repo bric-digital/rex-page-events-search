@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "REX Page Events Search Test Extension",
+  "version": "1.0.0",
+  "description": "Test extension for rex-page-events-search.",
+  "permissions": [
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.google.com/*",
+    "https://results.test/*"
+  ],
+  "action": {
+    "default_title": "REX Page Events Search Test Extension"
+  },
+  "background": {
+    "service_worker": "js/serviceWorker/bundle.js"
+  }
+}

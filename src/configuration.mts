@@ -1,0 +1,121 @@
+import { type SearchSite } from './search-site.mjs'
+import { type REXPageEventsSearchConfiguration, type SearchSettings } from './types.mjs'
+
+export const CONFIGURATION_KEY = 'page_events_search'
+
+const SETTINGS_DEFAULTS: SearchSettings = {
+  visibility_step: 0.02,
+  coalesce_ms: 250,
+  record_clicks: true,
+  compensate_sticky_header: true,
+  unclaimed_block_types: [],
+  query_check_ms: 500,
+  block_check_ms: 250,
+}
+
+// The module's section of the configuration, or null when it is missing or the module is off.
+export function readConfiguration(all: Record<string, unknown> | undefined): REXPageEventsSearchConfiguration | null {
+  const section = all?.[CONFIGURATION_KEY] as REXPageEventsSearchConfiguration | undefined
+
+  if (section === undefined || section.enabled !== true) {
+    return null
+  }
+
+  return section
+}
+
+// Defaults first, then `sites.default`, then the site's own entry.
+export function settingsForSite(configuration: REXPageEventsSearchConfiguration, site: SearchSite): SearchSettings {
+  const settings: SearchSettings = { ...SETTINGS_DEFAULTS }
+  const defaultSite = configuration.sites?.['default']
+  const thisSite = configuration.sites?.[site.identifier()]
+
+  if (defaultSite !== undefined) {
+    Object.assign(settings, defaultSite)
+  }
+
+  if (thisSite !== undefined) {
+    Object.assign(settings, thisSite)
+  }
+
+  if (isStringArray(settings.unclaimed_block_types) === false) {
+    settings.unclaimed_block_types = SETTINGS_DEFAULTS.unclaimed_block_types
+  }
+
+  return settings
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+}
+
+const SITE_DETAILS = {
+  visibility_step: 'Number, optional. Visibility is reported at every multiple of this share. Default 0.02.',
+  coalesce_ms: 'Number, optional. Visibility changes for one block within this window become one record. Default 250.',
+  record_clicks: 'Boolean, optional. Record every click on the results page, with on_link. When false, clicks are neither recorded nor claimed. Default true.',
+  compensate_sticky_header: 'Boolean, optional. Exclude a fixed or sticky header from the visible area. Default true.',
+  unclaimed_block_types: 'Array of strings, optional. Clicks on links in blocks of these types are not claimed. Default [].',
+  query_check_ms: 'Number, optional. Milliseconds between checks for a new search in the same tab. Default 500.',
+  block_check_ms: 'Number, optional. After the page changes, its blocks are checked again within this many milliseconds. Default 250.',
+}
+
+const FIELD_DETAILS = {
+  selector: 'String, optional. A jQuery selector for the element inside the block that holds the value.',
+  enabled: 'Boolean, optional. When false the field is recorded as null. Default true.',
+}
+
+const LINK_FIELD_DETAILS = {
+  ...FIELD_DETAILS,
+  attribute: 'String, optional. The attribute that holds the value. Without one, the element\'s text is read.',
+}
+
+const LABEL_DETAILS = {
+  class_name: 'String, optional. The label class the host\'s rules add to candidate blocks.',
+  column: 'String, optional. The column recorded for blocks with this label.',
+  enabled: 'Boolean, optional. When false the label is not used. Default true.',
+}
+
+const LINK_TEXT_DETAIL = 'Array of strings, optional. Whole link texts that give a link this role. A configured list replaces the default list.'
+
+const RULE_DETAILS = {
+  host: 'String, optional. The host of the site\'s results pages. Default www.google.com.',
+  path: 'String, optional. The path of the site\'s results pages. Default /search.',
+  query_parameter: 'String, optional. The address parameter that holds the query. Default q.',
+  recorded_url_parameters: 'Array of strings, optional. The address parameters kept in search_url: some or all of the default list, never others. The query parameter is always kept. Default ["q", "udm", "tbm", "start"].',
+  link_texts: {
+    website: LINK_TEXT_DETAIL,
+    schedule: LINK_TEXT_DETAIL,
+    directions: LINK_TEXT_DETAIL,
+    call: LINK_TEXT_DETAIL,
+  },
+  block_types: 'Array, optional. The block types in the order they are tried; the first match types a block. Each item has a name and any of has, has_all and is (CSS selectors) and first_heading and any_heading (jQuery selectors on headings). A configured list replaces the default list whole. Read only from a site\'s own entry. Default: the site\'s block types, listed in config.sample.json.',
+  fields: {
+    link: LINK_FIELD_DETAILS,
+    title: FIELD_DETAILS,
+    citation: FIELD_DETAILS,
+    site_name: FIELD_DETAILS,
+  },
+  flags: {
+    contains_ads: { selector: 'String, optional. A CSS selector; the flag is true when an element inside the block matches it.' },
+  },
+  block_labels: {
+    top: LABEL_DETAILS,
+    main: LABEL_DETAILS,
+    right: LABEL_DETAILS,
+  },
+  panel: {
+    class_name: 'String, optional. The label class the host\'s rules add to a panel outside every block. Default rex-serp-local-panel.',
+    block_type: 'String, optional. The block type a click in the panel counts for when no block was clicked before it. Default local_pack.',
+  },
+}
+
+export const CONFIGURATION_DETAILS = {
+  [CONFIGURATION_KEY]: {
+    enabled: 'Boolean. When false the module records nothing. Default false.',
+    debug: 'Boolean, optional. Log the module\'s configuration to the console. Default false.',
+    sites: {
+      default: SITE_DETAILS,
+      '<site identifier, e.g. google>': { ...SITE_DETAILS, ...RULE_DETAILS },
+    },
+  },
+}

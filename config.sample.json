@@ -1,0 +1,162 @@
+{
+  "page_events_search": {
+    "enabled": true,
+    "debug": false,
+    "sites": {
+      "default": {
+        "visibility_step": 0.02,
+        "coalesce_ms": 250,
+        "record_clicks": true,
+        "compensate_sticky_header": true,
+        "unclaimed_block_types": [],
+        "query_check_ms": 500,
+        "block_check_ms": 250
+      },
+      "google": {
+        "visibility_step": 0.02,
+        "coalesce_ms": 250,
+        "record_clicks": true,
+        "compensate_sticky_header": true,
+        "unclaimed_block_types": [],
+        "query_check_ms": 500,
+        "block_check_ms": 250,
+        "host": "www.google.com",
+        "path": "/search",
+        "query_parameter": "q",
+        "recorded_url_parameters": [
+          "q",
+          "udm",
+          "tbm",
+          "start"
+        ],
+        "link_texts": {
+          "website": [
+            "Website"
+          ],
+          "schedule": [
+            "Schedule"
+          ],
+          "directions": [
+            "Directions"
+          ],
+          "call": [
+            "Call",
+            "Call us"
+          ]
+        },
+        "block_types": [
+          {
+            "name": "local_pack",
+            "has": "a[href*=\"udm=local\"]"
+          },
+          {
+            "name": "hotel_pack",
+            "has": "a[href^=\"/travel/search\"]"
+          },
+          {
+            "name": "people_also_ask",
+            "first_heading": ":trimmedTextEquals(\"People also ask\")"
+          },
+          {
+            "name": "ai_overview",
+            "any_heading": ":trimmedTextEquals(\"AI Overview\")"
+          },
+          {
+            "name": "knowledge_panel",
+            "is": "#rhs"
+          },
+          {
+            "name": "videos",
+            "has": "a[href*=\"udm=vids\"], a[href*=\"udm=39\"]",
+            "first_heading": ":trimmedTextEquals(\"(Videos|Short videos)\")"
+          },
+          {
+            "name": "top_stories",
+            "has": "a[href*=\"tbm=nws\"]",
+            "first_heading": ":trimmedTextEquals(\"(Top stories|Local news)\")"
+          },
+          {
+            "name": "images",
+            "first_heading": ":trimmedTextEquals(\"Images\")"
+          },
+          {
+            "name": "discussions",
+            "first_heading": ":trimmedTextEquals(\"(What people are saying|Discussions and forums)\")"
+          },
+          {
+            "name": "shopping",
+            "first_heading": ":trimmedTextEquals(\"(Popular products|More products|In stores nearby|Deals on.*)\")"
+          },
+          {
+            "name": "direct_answer",
+            "first_heading": ":trimmedTextEquals(\"Weather Result\")"
+          },
+          {
+            "name": "things_to_know",
+            "first_heading": ":trimmedTextEquals(\"Things to know\")"
+          },
+          {
+            "name": "people_also_search_for",
+            "first_heading": ":trimmedTextEquals(\"People also search for\")"
+          },
+          {
+            "name": "ad",
+            "has": "[data-text-ad], [data-travel-ad]"
+          },
+          {
+            "name": "organic",
+            "has_all": [
+              "a h3",
+              "cite"
+            ]
+          }
+        ],
+        "fields": {
+          "link": {
+            "selector": "a:has(h3)",
+            "attribute": "href",
+            "enabled": true
+          },
+          "title": {
+            "selector": "a h3",
+            "enabled": true
+          },
+          "citation": {
+            "selector": "cite:containsInsensitive(\"://\")",
+            "enabled": true
+          },
+          "site_name": {
+            "selector": "a:has(h3) div:has(+ div > cite) > span",
+            "enabled": true
+          }
+        },
+        "flags": {
+          "contains_ads": {
+            "selector": "[data-is-ad], [data-text-ad], [data-travel-ad]"
+          }
+        },
+        "block_labels": {
+          "top": {
+            "class_name": "rex-serp-block-top",
+            "column": "top",
+            "enabled": true
+          },
+          "main": {
+            "class_name": "rex-serp-block-main",
+            "column": "main",
+            "enabled": true
+          },
+          "right": {
+            "class_name": "rex-serp-block-right",
+            "column": "right",
+            "enabled": true
+          }
+        },
+        "panel": {
+          "class_name": "rex-serp-local-panel",
+          "block_type": "local_pack"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,465 @@
+import { type FoundBlock } from './blocks.mjs'
+import { claimLinkClick } from './claims.mjs'
+import { type BlockClick, watchClicks } from './clicks.mjs'
+import { type SearchSite } from './search-site.mjs'
+import { type SearchSettings } from './types.mjs'
+import { measureStickyHeader } from './header.mjs'
+import { currentPageState, watchPageState } from './page-state.mjs'
+import { createVisibilityObserver, type VisibilityChange } from './visibility.mjs'
+
+export const EVENTS = {
+  page: 'page-events-search-page',
+  block: 'page-events-search-block',
+  exposure: 'page-events-search-exposure',
+  state: 'page-events-search-state',
+  header: 'page-events-search-header',
+  click: 'page-events-search-click',
+} as const
+
+export type SendEvent = (name: string, payload: Record<string, unknown>) => Promise<void>
+
+type StartReason = 'load' | 'query_change' | 'bfcache_restore'
+
+interface TrackedBlock {
+  blockId: string
+  type: string
+  column: string
+  position: number
+  typePosition: number
+  fields: Record<string, string | null>
+  flags: Record<string, boolean>
+  removed: boolean
+}
+
+interface ClickedBlock {
+  blockId: string
+  block: TrackedBlock | undefined
+  container: Element | undefined
+  viaPanel: boolean
+}
+
+interface LastBlockClick {
+  blockId: string
+  itemPosition: number | null
+}
+
+interface PageView {
+  pageViewId: string
+  query: string
+  startedAtMs: number
+  blocks: Map<Element, TrackedBlock>
+}
+
+export function startSearchPageRecording(settings: SearchSettings, site: SearchSite, send: SendEvent, watchLabels: (listener: () => void) => void, win: Window = window): void {
+  const doc = win.document
+  const retiredElements = new WeakSet<Element>()
+  const lastFraction = new Map<string, number>()
+  const pendingExposure = new Map<string, VisibilityChange>()
+  let view: PageView | null = null
+  let headerPx = 0
+  let exposureTimer = 0
+  let headerFrame = 0
+  let blockTimer = 0
+  let sawBlockLabels = false
+  let lastBlockClick: LastBlockClick | null = null
+
+  const visibility = createVisibilityObserver(queueExposure, settings.visibility_step)
+
+  win.addEventListener('scroll', scheduleHeaderCheck, { passive: true })
+  win.addEventListener('resize', scheduleHeaderCheck)
+  new MutationObserver(scheduleBlockCheck).observe(doc.documentElement, { childList: true, subtree: true })
+  watchLabels(onLabelsAdded)
+  win.setInterval(checkForNewQuery, settings.query_check_ms)
+
+  watchPageState((state) => {
+    if (state === 'hidden') {
+      flushExposure()
+    }
+
+    record(EVENTS.state, { state })
+  }, win)
+
+  if (settings.record_clicks === true) {
+    watchClicks(recordClick, doc)
+  }
+
+  win.addEventListener('pagehide', () => {
+    endPageView(false)
+  })
+  win.addEventListener('pageshow', (event) => {
+    if ((event as PageTransitionEvent).persisted === true) {
+      beginPageView('bfcache_restore')
+    }
+  })
+
+  beginPageView('load')
+
+  function beginPageView(startReason: StartReason): void {
+    endPageView(startReason === 'query_change')
+
+    view = { pageViewId: crypto.randomUUID(), query: site.extractQuery(win.location), startedAtMs: win.performance.now(), blocks: new Map() }
+    sawBlockLabels = false
+    lastBlockClick = null
+
+    record(EVENTS.page, {
+      phase: 'start',
+      start_reason: startReason,
+      search_url: searchUrl(),
+      viewport_width: win.innerWidth,
+      viewport_height: win.innerHeight,
+      tab_visible: tabIsVisible(),
+      window_focused: doc.hasFocus(),
+    })
+    updateHeader(true)
+    refreshBlocks()
+  }
+
+  function endPageView(retireBlocks: boolean): void {
+    if (view === null) {
+      return
+    }
+
+    flushExposure()
+
+    for (const [blockId, fraction] of lastFraction) {
+      if (fraction > 0) {
+        recordExposure(blockId, 0, 0)
+      }
+    }
+
+    record(EVENTS.page, { phase: 'end' })
+    reportMissingLabels()
+
+    if (retireBlocks === true) {
+      for (const element of view.blocks.keys()) {
+        retiredElements.add(element)
+      }
+    }
+
+    visibility.unwatchAll()
+    lastFraction.clear()
+    view = null
+  }
+
+  function checkForNewQuery(): void {
+    if (view !== null && site.extractQuery(win.location) !== view.query) {
+      beginPageView('query_change')
+    }
+  }
+
+  function refreshBlocks(): void {
+    if (view === null) {
+      return
+    }
+
+    noteBlockLabels()
+
+    const current = site.findBlocks(doc).filter((found) => retiredElements.has(found.element) === false)
+
+    markRemovedAndRestored(new Set(current.map((found) => found.element)))
+
+    const countByType = new Map<string, number>()
+
+    current.forEach((found, index) => {
+      const typePosition = (countByType.get(found.type) ?? 0) + 1
+
+      countByType.set(found.type, typePosition)
+      trackFoundBlock(found, index + 1, typePosition)
+    })
+  }
+
+  function markRemovedAndRestored(present: Set<Element>): void {
+    if (view === null) {
+      return
+    }
+
+    for (const [element, block] of view.blocks) {
+      const isPresent = present.has(element)
+
+      if (isPresent === false && block.removed === false) {
+        block.removed = true
+        visibility.unwatch(element)
+        record(EVENTS.block, { ...blockPayload(block), change: 'removed' })
+      } else if (isPresent === true && block.removed === true) {
+        block.removed = false
+        visibility.watch(element, block.blockId)
+        record(EVENTS.block, { ...blockPayload(block), change: 'restored' })
+      }
+    }
+  }
+
+  function trackFoundBlock(found: FoundBlock, position: number, typePosition: number): void {
+    if (view === null) {
+      return
+    }
+
+    const existing = view.blocks.get(found.element)
+
+    if (existing === undefined) {
+      const block: TrackedBlock = {
+        blockId: `b${view.blocks.size + 1}`,
+        type: found.type,
+        column: found.column,
+        position,
+        typePosition,
+        fields: found.fields,
+        flags: found.flags,
+        removed: false,
+      }
+
+      view.blocks.set(found.element, block)
+      visibility.watch(found.element, block.blockId)
+      record(EVENTS.block, { ...blockPayload(block), change: 'found' })
+
+      return
+    }
+
+    const retyped = existing.type !== found.type
+    const moved = existing.position !== position || existing.typePosition !== typePosition
+    const fieldsChanged = JSON.stringify(existing.fields) !== JSON.stringify(found.fields)
+
+    if (retyped === false && moved === false && fieldsChanged === false) {
+      return
+    }
+
+    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags })
+    record(EVENTS.block, { ...blockPayload(existing), change: retyped ? 'retyped' : 'moved' })
+  }
+
+  function blockPayload(block: TrackedBlock): Record<string, unknown> {
+    return {
+      block_id: block.blockId,
+      type: block.type,
+      column: block.column,
+      position: block.position,
+      type_position: block.typePosition,
+      ...block.fields,
+      ...block.flags,
+    }
+  }
+
+  function noteBlockLabels(): void {
+    if (sawBlockLabels === false && hasBlockLabels() === true) {
+      sawBlockLabels = true
+    }
+  }
+
+  function hasBlockLabels(): boolean {
+    return site.blockRules().block_labels.some((label) => doc.getElementsByClassName(label.class_name).length > 0)
+  }
+
+  function reportMissingLabels(): void {
+    if (sawBlockLabels === false) {
+      console.debug('[rex-page-events-search] no block labels in this page view')
+    }
+  }
+
+  // Visibility changes for one block are coalesced; the latest values win.
+  function queueExposure(change: VisibilityChange): void {
+    pendingExposure.set(change.blockId, change)
+
+    if (exposureTimer === 0) {
+      exposureTimer = win.setTimeout(flushExposure, settings.coalesce_ms)
+    }
+  }
+
+  function flushExposure(): void {
+    win.clearTimeout(exposureTimer)
+    exposureTimer = 0
+
+    for (const change of pendingExposure.values()) {
+      lastFraction.set(change.blockId, change.fraction)
+      recordExposure(change.blockId, change.fraction, change.visiblePx)
+    }
+
+    pendingExposure.clear()
+  }
+
+  function recordExposure(blockId: string, fraction: number, visiblePx: number): void {
+    record(EVENTS.exposure, {
+      ...blockReference(blockId),
+      fraction,
+      visible_px: visiblePx,
+      viewport_height: win.innerHeight,
+      header_px: headerPx,
+      tab_visible: tabIsVisible(),
+    })
+  }
+
+  // What exposure and click records say about their block, whether or not it is still tracked.
+  function blockReference(blockId: string, block: TrackedBlock | undefined = trackedById(blockId)): Record<string, unknown> {
+    return {
+      block_id: blockId,
+      type: block?.type ?? null,
+      position: block?.position ?? null,
+      link: block?.fields.link ?? null,
+    }
+  }
+
+  function scheduleHeaderCheck(): void {
+    if (headerFrame !== 0) {
+      return
+    }
+
+    headerFrame = win.requestAnimationFrame(() => {
+      headerFrame = 0
+      updateHeader(false)
+    })
+  }
+
+  function updateHeader(force: boolean): void {
+    if (settings.compensate_sticky_header === false) {
+      return
+    }
+
+    const measured = measureStickyHeader(win)
+
+    if (force === false && measured === headerPx) {
+      return
+    }
+
+    headerPx = measured
+    visibility.setTopInset(headerPx)
+    record(EVENTS.header, { header_px: headerPx })
+  }
+
+  function searchUrl(): string {
+    const source = new URL(win.location.href)
+    const kept = new URL(`${source.origin}${source.pathname}`)
+
+    for (const name of site.recordedUrlParameters()) {
+      const value = source.searchParams.get(name)
+
+      if (value !== null) {
+        kept.searchParams.set(name, value)
+      }
+    }
+
+    return kept.href
+  }
+
+  function trackedBlockAt(origin: Element | null): { element: Element, block: TrackedBlock } | null {
+    for (let element: Element | null = origin; element !== null; element = element.parentElement) {
+      const block = view?.blocks.get(element)
+
+      if (block !== undefined) {
+        return { element, block }
+      }
+    }
+
+    return null
+  }
+
+  function recordClick(click: BlockClick): void {
+    const clicked = clickedBlock(click)
+
+    if (clicked?.container !== undefined) {
+      claimLinkClick(click, clicked.container, clicked.block?.type ?? null, settings.unclaimed_block_types)
+    }
+
+    const where = clicked === null ? { type: 'none' } : blockReference(clicked.blockId, clicked.block)
+    const parts = clicked === null ? {} : clickParts(click, clicked)
+
+    if (clicked !== null) {
+      rememberBlockClick(clicked, parts)
+    }
+
+    record(EVENTS.click, { ...where, click_id: click.clickId, on_link: click.onLink, ...parts })
+  }
+
+  // The block a click counts for. A click in a panel outside every block counts for the latest block clicked, which opened it.
+  function clickedBlock(click: BlockClick): ClickedBlock | null {
+    const tracked = trackedBlockAt(click.origin)
+
+    if (tracked !== null) {
+      return { blockId: tracked.block.blockId, block: tracked.block, container: tracked.element, viaPanel: false }
+    }
+
+    const panelType = click.target === null ? null : site.panelBlockType(click.target)
+    const owner = panelType === null ? undefined : blockForPanel(panelType)
+
+    return owner === undefined ? null : { blockId: owner.blockId, block: owner, container: doc.documentElement, viaPanel: true }
+  }
+
+  function trackedById(blockId: string): TrackedBlock | undefined {
+    if (view === null) {
+      return undefined
+    }
+
+    return [...view.blocks.values()].find((block) => block.blockId === blockId)
+  }
+
+  function blockForPanel(fallbackType: string): TrackedBlock | undefined {
+    const opener = lastBlockClick === null ? undefined : trackedById(lastBlockClick.blockId)
+
+    if (opener !== undefined) {
+      return opener
+    }
+
+    return [...(view?.blocks.values() ?? [])].find((block) => block.type === fallbackType && block.removed === false)
+  }
+
+  // The link_role and item_position of a click, left out when they do not apply.
+  function clickParts(click: BlockClick, clicked: ClickedBlock): Record<string, unknown> {
+    if (click.target === null || clicked.container === undefined || clicked.block === undefined) {
+      return {}
+    }
+
+    const { container, block } = clicked
+    const itemPosition = clicked.viaPanel ? panelItemPosition(clicked) : site.itemPosition(click.target, container, block.type)
+    const parts = { link_role: site.linkRole(click.target, container, block.type), item_position: itemPosition }
+
+    return Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== null))
+  }
+
+  function panelItemPosition(clicked: ClickedBlock): number | null {
+    return lastBlockClick?.blockId === clicked.blockId ? lastBlockClick.itemPosition : null
+  }
+
+  function rememberBlockClick(clicked: ClickedBlock, parts: Record<string, unknown>): void {
+    if (clicked.viaPanel) {
+      return
+    }
+
+    const position = parts.item_position
+    const earlierInSameBlock = lastBlockClick?.blockId === clicked.blockId ? lastBlockClick.itemPosition : null
+
+    lastBlockClick = { blockId: clicked.blockId, itemPosition: typeof position === 'number' ? position : earlierInSameBlock }
+  }
+
+  function record(name: string, payload: Record<string, unknown>): Promise<void> {
+    if (view === null) {
+      return Promise.resolve()
+    }
+
+    return send(name, { page_view_id: view.pageViewId, query: view.query, engine: site.identifier(), t: elapsed(), ...payload })
+  }
+
+  function elapsed(): number {
+    if (view === null) {
+      return 0
+    }
+
+    return Math.round(win.performance.now() - view.startedAtMs)
+  }
+
+  function tabIsVisible(): boolean {
+    return currentPageState(doc) === 'visible'
+  }
+
+  function onLabelsAdded(): void {
+    checkForNewQuery()
+    refreshBlocks()
+  }
+
+  function scheduleBlockCheck(): void {
+    if (blockTimer !== 0) {
+      return
+    }
+
+    blockTimer = win.setTimeout(() => {
+      blockTimer = 0
+      refreshBlocks()
+    }, settings.block_check_ms)
+  }
+}

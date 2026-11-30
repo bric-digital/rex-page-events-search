@@ -1,0 +1,58 @@
+{
+  "name": "@bric/rex-page-events-search",
+  "version": "0.0.1",
+  "description": "REX module that extends rex-page-events with search results pages: which result blocks were on screen, how much of each and for how long, and which were clicked.",
+  "keywords": [
+    "extension",
+    "rex"
+  ],
+  "author": "Behavioral Research Innovation Center",
+  "license": "Apache-2.0",
+  "type": "module",
+  "homepage": "https://github.com/bric-digital/rex-page-events-search",
+  "bugs": {
+    "url": "https://github.com/bric-digital/rex-page-events-search/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bric-digital/rex-page-events-search.git"
+  },
+  "exports": {
+    "./browser": "./src/browser.mts",
+    "./service-worker": "./src/service-worker.mts"
+  },
+  "scripts": {
+    "build": "tsc",
+    "pretest": "node tests/scripts/build-test-bundle.js",
+    "test": "playwright test",
+    "test:ci": "npm run pretest && playwright test --reporter=dot",
+    "test:debug": "playwright test --debug",
+    "test:headed": "playwright test --headed",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@bric/rex-core": "github:bric-digital/rex-core",
+    "@bric/rex-page-events": "github:bric-digital/rex-page-events",
+    "@bric/rex-types": "github:bric-digital/rex-types",
+    "jquery": "4.0.0"
+  },
+  "devDependencies": {
+    "@bric/rex-page-manipulation": "github:bric-digital/rex-page-manipulation",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.0",
+    "@types/jquery": "4.0.1",
+    "chrome-types": "0.1.450",
+    "esbuild": "0.28.2",
+    "eslint": "10.13.0",
+    "globals": "17.13.0",
+    "jiti": "2.7.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.72.0"
+  },
+  "overrides": {
+    "@bric/rex-core": "$@bric/rex-core",
+    "@bric/rex-page-events": "$@bric/rex-page-events",
+    "@bric/rex-page-manipulation": "$@bric/rex-page-manipulation",
+    "@bric/rex-types": "$@bric/rex-types"
+  }
+}

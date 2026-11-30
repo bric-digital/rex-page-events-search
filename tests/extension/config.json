@@ -1,0 +1,47 @@
+{
+  "configuration_url": "config.json",
+  "identifier": "rex-page-events-search-test",
+  "page_events": {
+    "enabled": true
+  },
+  "page_events_search": {
+    "enabled": true
+  },
+  "page_manipulation": {
+    "enabled": true,
+    "page_elements": [
+      {
+        "base_url": "https://www.google.com/search",
+        "actions": [
+          {
+            "selector": ":has(> #center_col) > :not(#center_col, #rhs):not(script, style, noscript, link, meta, template):has(img), :has(> #center_col) > :not(#center_col, #rhs):not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\"))",
+            "action": "add_class",
+            "class_name": "rex-serp-block-top"
+          },
+          {
+            "selector": "#tads > *:not(script, style, noscript, link, meta, template):has(img), #tads > *:not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\")), #rso > :not(:has(> :has([data-rpos]) ~ :has([data-rpos]))):not(script, style, noscript, link, meta, template):has(img), #rso > :not(:has(> :has([data-rpos]) ~ :has([data-rpos]))):not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\")), #rso > :has(> :has([data-rpos]) ~ :has([data-rpos])) > *:not(script, style, noscript, link, meta, template):has(img), #rso > :has(> :has([data-rpos]) ~ :has([data-rpos])) > *:not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\")), #bottomads > *:not(script, style, noscript, link, meta, template):has(img), #bottomads > *:not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\")), #bres > * > *:not(script, style, noscript, link, meta, template):has(img), #bres > * > *:not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\"))",
+            "action": "add_class",
+            "class_name": "rex-serp-block-main"
+          },
+          {
+            "selector": "#rhs:not(script, style, noscript, link, meta, template):has(img), #rhs:not(script, style, noscript, link, meta, template):not(:has(img)):not(:trimmedTextEquals(\"\\s*\"))",
+            "action": "add_class",
+            "class_name": "rex-serp-block-right"
+          },
+          {
+            "selector": "[role=\"dialog\"]:has(#local-place-viewer)",
+            "action": "add_class",
+            "class_name": "rex-serp-local-panel"
+          }
+        ]
+      }
+    ]
+  },
+  "ui": [
+    {
+      "title": "REX Page Events Search Testing Extension",
+      "identifier": "main",
+      "default": true
+    }
+  ]
+}

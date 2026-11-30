@@ -1,0 +1,138 @@
+import $ from 'jquery'
+
+import { type BlockRules, type BlockType, type FieldRule } from './types.mjs'
+
+const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META', 'TEMPLATE'])
+
+export interface FoundBlock {
+  element: Element
+  column: string
+  type: string
+  fields: Record<string, string | null>
+  flags: Record<string, boolean>
+}
+
+interface Candidate {
+  element: Element
+  column: string
+}
+
+export function findBlocks(doc: Document, rules: BlockRules): FoundBlock[] {
+  const candidates: Candidate[] = []
+
+  for (const label of rules.block_labels) {
+    for (const element of Array.from(doc.getElementsByClassName(label.class_name))) {
+      candidates.push({ element, column: label.column })
+    }
+  }
+
+  return outermost(candidates)
+    .filter(({ element }) => hasContent(element))
+    .map((candidate) => describe(candidate, rules))
+}
+
+// A block nested inside another block is part of the outer block.
+function outermost(candidates: Candidate[]): Candidate[] {
+  return candidates.filter(({ element }) => {
+    const insideAnother = candidates.some((other) => other.element !== element && other.element.contains(element))
+
+    return insideAnother === false
+  })
+}
+
+function describe({ element, column }: Candidate, rules: BlockRules): FoundBlock {
+  const type = rules.types.find((rule) => matchesType(element, rule, rules.heading_selector))?.name ?? 'unknown'
+  const wantsFields = rules.fields_for_types.includes(type)
+  const fields: Record<string, string | null> = {}
+  const flags: Record<string, boolean> = {}
+
+  for (const [name, rule] of Object.entries(rules.fields)) {
+    fields[name] = wantsFields && rule.enabled !== false ? readField(element, rule) : null
+  }
+
+  for (const [name, selector] of Object.entries(rules.flags)) {
+    flags[name] = element.querySelector(selector) !== null
+  }
+
+  return { element, column, type, fields, flags }
+}
+
+// `has_all` must hold if given; of `has`, `is`, `first_heading` and `any_heading`, any one given condition is enough.
+function matchesType(element: Element, rule: BlockType, headingSelector: string): boolean {
+  if (rule.has_all !== undefined) {
+    const hasAll = rule.has_all.every((selector) => element.querySelector(selector) !== null)
+
+    if (hasAll === false) {
+      return false
+    }
+  }
+
+  const conditions: boolean[] = []
+
+  if (rule.has !== undefined) {
+    conditions.push(element.querySelector(rule.has) !== null)
+  }
+
+  if (rule.is !== undefined) {
+    conditions.push(element.matches(rule.is))
+  }
+
+  if (rule.first_heading !== undefined) {
+    const heading = element.querySelector(headingSelector)
+
+    conditions.push(heading !== null && $(heading).is(rule.first_heading))
+  }
+
+  if (rule.any_heading !== undefined) {
+    conditions.push($(element).find(headingSelector).is(rule.any_heading))
+  }
+
+  if (conditions.length === 0) {
+    return rule.has_all !== undefined
+  }
+
+  return conditions.includes(true)
+}
+
+// Field selectors may use rex-core's pseudo-selectors (injectREXSelectors), so they go through jQuery.
+function readField(element: Element, rule: FieldRule): string | null {
+  const target = $(element).find(rule.selector).get(0)
+
+  if (target === undefined) {
+    return null
+  }
+
+  const value = rule.attribute === undefined ? target.textContent : target.getAttribute(rule.attribute)
+
+  if (value === null) {
+    return null
+  }
+
+  return collapseWhitespace(value)
+}
+
+export function hasContent(element: Element): boolean {
+  if (IGNORED_TAGS.has(element.tagName)) {
+    return false
+  }
+
+  if (element.querySelector('img') !== null) {
+    return true
+  }
+
+  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => (IGNORED_TAGS.has(node.parentElement?.tagName ?? '') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  })
+
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if ((node.nodeValue ?? '').trim() !== '') {
+      return true
+    }
+  }
+
+  return false
+}
+
+function collapseWhitespace(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}

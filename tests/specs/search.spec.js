@@ -249,6 +249,13 @@ test('a page view records whether its window had focus when it started', async (
   await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).find((event) => event.phase === 'start')?.window_focused).toBe(hasFocus)
 })
 
+test('a page view on a saved Google results page records the language Google declares', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).find((event) => event.phase === 'start')?.page_language).toBe('en')
+})
+
 test('a page view records the language the results page declares', async ({ context, extensionId, serviceWorker }) => {
   await openTestHome(context, extensionId)
   await openSearch(context, SYNTHETIC().replace('<!doctype html>', '<!doctype html><html lang="es">'), 'gimnasios')

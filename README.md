@@ -179,7 +179,7 @@ The message's `when` is the time the service worker part received the record, a 
 
 ### Page record (`page-events-search-page`)
 
-`phase` is `start` or `end`. A start record also has `start_reason` (`load`, `query_change` or `bfcache_restore`), `search_url` (the page address with only the recorded parameters kept), `viewport_width`, `viewport_height`, `tab_visible` and `window_focused`. After a search in the same tab, the old results stay in the page until the site replaces them; they are not found again in the new page view.
+`phase` is `start` or `end`. A start record also has `start_reason` (`load`, `query_change` or `bfcache_restore`), `search_url` (the page address with only the recorded parameters kept), `viewport_width`, `viewport_height`, `tab_visible`, `window_focused` and `page_language` (the `lang` attribute of the results page's `<html>` element, such as `en`, or null when the page has none). `page_language` is the language the site says it showed the page in, so analysis can find page views in a language other than the one the study's rules expect. After a search in the same tab, the old results stay in the page until the site replaces them; they are not found again in the new page view.
 
 ### Block record (`page-events-search-block`)
 

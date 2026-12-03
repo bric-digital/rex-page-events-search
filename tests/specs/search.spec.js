@@ -249,6 +249,20 @@ test('a page view records whether its window had focus when it started', async (
   await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).find((event) => event.phase === 'start')?.window_focused).toBe(hasFocus)
 })
 
+test('a page view records the language the results page declares', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, SYNTHETIC().replace('<!doctype html>', '<!doctype html><html lang="es">'), 'gimnasios')
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).find((event) => event.phase === 'start')?.page_language).toBe('es')
+})
+
+test('a page view records no language when the results page declares none', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).find((event) => event.phase === 'start')?.page_language).toBe(null)
+})
+
 // A local pack holding a sponsored listing, and an ad shaped like an organic result.
 const SPONSORED_LOCAL_PACK = `<!doctype html><body><div id="rcnt">
   <div><h2>Businesses</h2><div data-text-ad="1"><a href="/aclk?sponsored-gym">Sponsored gym</a></div><a href="/search?q=gyms&amp;udm=local">More businesses</a></div>

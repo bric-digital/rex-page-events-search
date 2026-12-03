@@ -109,6 +109,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       viewport_height: win.innerHeight,
       tab_visible: tabIsVisible(),
       window_focused: doc.hasFocus(),
+      page_language: doc.documentElement.getAttribute('lang'),
     })
     updateHeader(true)
     refreshBlocks()

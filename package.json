@@ -35,7 +35,7 @@
     "@bric/rex-core": "github:bric-digital/rex-core#messaging-refactor",
     "@bric/rex-page-events": "github:bric-digital/rex-page-events#messaging-refactor",
     "@bric/rex-types": "github:bric-digital/rex-types#messaging-refactor",
-    "jquery": "4.0.0"
+    "jquery": "^4.1.0"
   },
   "devDependencies": {
     "@bric/rex-page-manipulation": "github:bric-digital/rex-page-manipulation#messaging-refactor",

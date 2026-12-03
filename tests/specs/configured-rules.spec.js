@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 
-import { test, expect, openTestHome, openSearch, readFixture, searchEvents, clearRecordedEvents, configureSearch } from './fixtures.js'
+import { test, expect, openTestHome, openSearch, readFixture, searchEvents, clearRecordedEvents, configureSearch, watchWarnings } from './fixtures.js'
 
 const FIXTURES = [
   ['gyms-near-me', 'gyms near me'], ['pizza-delivery', 'pizza delivery'], ['best-hotels-in-chicago', 'best hotels in chicago'],
@@ -28,18 +28,6 @@ async function blockTypesWithChangedHeading() {
 
 async function foundTypes(serviceWorker) {
   return (await searchEvents(serviceWorker, 'block')).filter((event) => event.change === 'found').map((event) => event.type)
-}
-
-function watchWarnings(context) {
-  const warnings = []
-
-  context.on('console', (message) => {
-    if (message.type() === 'warning' && message.text().startsWith('[rex-page-events-search]')) {
-      warnings.push(message.text())
-    }
-  })
-
-  return warnings
 }
 
 // Opens the page with the given page_events_search sites, and returns the types of its first `count` blocks.

@@ -100,7 +100,7 @@ The host also adds the site's host permission to its manifest, a `page_manipulat
 
 ## Configuration
 
-The browser part reads the configuration when a page loads, so a change reaches pages loaded after it, not pages already open. Every setting has a default, and a site entry sets only what a study changes. Settings are merged in this order: the defaults, then `sites.default`, then the site's own entry, such as `sites.google`.
+The browser part reads the configuration when a page loads, so a change reaches pages loaded after it, not pages already open. Every setting has a default, and a site entry sets only what a study changes. A setting of the wrong type or out of range, such as a `visibility_step` of 0, is ignored, its default kept, and a warning names it. Settings are merged in this order: the defaults, then `sites.default`, then the site's own entry, such as `sites.google`.
 
 ```json
 "page_events_search": {
@@ -172,7 +172,7 @@ Each record is a `persistEvent` message with the record's `name`, `source` `rex-
 | `page_view_id` | One results page view: from the page load, a new search in the same tab, or a return through the back and forward cache, until the page is left or the next search starts. |
 | `query` | The page view's query. |
 | `engine` | The site's identifier, such as `google`. |
-| `t` | Milliseconds since the page view started. |
+| `elapsed_ms` | Milliseconds since the page view started: a duration, not a time. |
 | `tab_id`, `window_id` | The tab and window, added by the service worker part. Join with rex-page-events on `tab_id` and time. |
 
 The message's `when` is the time the service worker part received the record, a rex-core `DateString`.
@@ -213,7 +213,7 @@ Each click on the results page makes one `page-events-search-click` record. This
 | `on_link` | Whether the click was on a link with an address (`a[href]`). A click on a `role="link"` element, such as a panel Directions link, records `on_link: false`. |
 | `link_role` | Which part of a result the click was on, for any link, and for a Call button that is not a link. Absent otherwise. A panel Directions link (`role="link"`) records `on_link: false` and `link_role: directions`. |
 | `item_position` | The 1-based position of the local pack listing the click is in. Absent outside a local pack listing. |
-| `page_view_id`, `query`, `engine`, `t` | The results page view, its query, the site and the milliseconds since the view started. |
+| `page_view_id`, `query`, `engine`, `elapsed_ms` | The results page view, its query, the site and the milliseconds since the view started. |
 
 A click outside every block, such as a click on the menu at the top right, has `type: none` and no block fields. A click inside a dialog that is not the local pack panel is also `type: none`.
 
@@ -269,8 +269,7 @@ Lines start with `[rex-page-events-search]`.
 - `Requires ...`, naming rex-page-events, in the console of every page the browser part runs on, and in the service worker console, when the module starts.
 - `Configuration:`, with the module's section, in the page console when `debug` is true.
 - `no block labels in this page view`, when a page view ends without any block label: the label rules did not run or did not match. It is logged at the debug level, which Chrome's console hides by default.
-- `could not start` and `sendMessage failed`, also at the debug level.
-- A warning, which Chrome's console shows by default, for each ignored override, naming it, and for a configured rule that failed on a page.
+- A warning, which Chrome's console shows by default, for `could not start` and `sendMessage failed`, for each ignored setting or override, naming it, and for a configured rule that failed on a page.
 
 ## Limits
 

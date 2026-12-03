@@ -89,7 +89,7 @@ export async function searchEvents(serviceWorker, name) {
   return (await recordedEvents(serviceWorker))
     .filter((event) => event.name === `page-events-search-${name}`)
     .map((event) => ({ ...event.payload, when: event.when }))
-    .sort((a, b) => a.when - b.when || a.t - b.t)
+    .sort((a, b) => a.when - b.when || a.elapsed_ms - b.elapsed_ms)
 }
 
 // Stores the configuration with `change` applied to the page_events_search section, and with labeling by
@@ -102,6 +102,19 @@ export async function configureSearch(home, change, { labeling = true } = {}) {
     configuration.page_manipulation.enabled = labelingOn
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
   }, { sectionChange: change, labelingOn: labeling })
+}
+
+// Collects the module's console warnings from every page of the context.
+export function watchWarnings(context) {
+  const warnings = []
+
+  context.on('console', (message) => {
+    if (message.type() === 'warning' && message.text().startsWith('[rex-page-events-search]')) {
+      warnings.push(message.text())
+    }
+  })
+
+  return warnings
 }
 
 export function clearRecordedEvents(serviceWorker) {

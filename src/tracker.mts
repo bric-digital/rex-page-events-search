@@ -32,9 +32,9 @@ interface TrackedBlock {
 }
 
 interface ClickedBlock {
-  blockId: string
-  block: TrackedBlock | undefined
-  container: Element | undefined
+  block: TrackedBlock
+  container: Element
+  itemPosition: number | null
   viaPanel: boolean
 }
 
@@ -129,7 +129,9 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     }
 
     record(EVENTS.page, { phase: 'end' })
-    reportMissingLabels()
+    if (sawBlockLabels === false) {
+      console.debug('[rex-page-events-search] no block labels in this page view')
+    }
 
     if (retireBlocks === true) {
       for (const element of view.blocks.keys()) {
@@ -240,19 +242,11 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
   }
 
   function noteBlockLabels(): void {
-    if (sawBlockLabels === false && hasBlockLabels() === true) {
-      sawBlockLabels = true
+    if (sawBlockLabels === true) {
+      return
     }
-  }
 
-  function hasBlockLabels(): boolean {
-    return site.blockRules().block_labels.some((label) => doc.getElementsByClassName(label.class_name).length > 0)
-  }
-
-  function reportMissingLabels(): void {
-    if (sawBlockLabels === false) {
-      console.debug('[rex-page-events-search] no block labels in this page view')
-    }
+    sawBlockLabels = site.blockRules().block_labels.some((label) => doc.getElementsByClassName(label.class_name).length > 0)
   }
 
   // Visibility changes for one block are coalesced; the latest values win.
@@ -354,32 +348,51 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
   function recordClick(click: BlockClick): void {
     const clicked = clickedBlock(click)
 
-    if (clicked?.container !== undefined) {
-      claimLinkClick(click, clicked.container, clicked.block?.type ?? null, settings.unclaimed_block_types)
+    if (clicked === null) {
+      record(EVENTS.click, { type: 'none', click_id: click.clickId, on_link: click.onLink })
+
+      return
     }
 
-    const where = clicked === null ? { type: 'none' } : blockReference(clicked.blockId, clicked.block)
-    const parts = clicked === null ? {} : clickParts(click, clicked)
+    claimLinkClick(click, clicked.container, clicked.block.type, settings.unclaimed_block_types)
 
-    if (clicked !== null) {
-      rememberBlockClick(clicked, parts)
+    if (clicked.viaPanel === false) {
+      rememberBlockClick(clicked.block.blockId, clicked.itemPosition)
     }
 
-    record(EVENTS.click, { ...where, click_id: click.clickId, on_link: click.onLink, ...parts })
+    record(EVENTS.click, { ...blockReference(clicked.block.blockId, clicked.block), click_id: click.clickId, on_link: click.onLink, ...clickParts(click, clicked) })
   }
 
-  // The block a click counts for. A click in a panel outside every block counts for the latest block clicked, which opened it.
+  // The block a click counts for, and the listing in it. A click in a panel outside every block counts for the latest block clicked, which opened it.
   function clickedBlock(click: BlockClick): ClickedBlock | null {
     const tracked = trackedBlockAt(click.origin)
 
     if (tracked !== null) {
-      return { blockId: tracked.block.blockId, block: tracked.block, container: tracked.element, viaPanel: false }
+      const itemPosition = click.target === null ? null : site.itemPosition(click.target, tracked.element, tracked.block.type)
+
+      return { block: tracked.block, container: tracked.element, itemPosition, viaPanel: false }
     }
 
     const panelType = click.target === null ? null : site.panelBlockType(click.target)
-    const owner = panelType === null ? undefined : blockForPanel(panelType)
 
-    return owner === undefined ? null : { blockId: owner.blockId, block: owner, container: doc.documentElement, viaPanel: true }
+    if (panelType === null) {
+      return null
+    }
+
+    const lastClick = lastBlockClick
+    const opener = lastClick === null ? undefined : trackedById(lastClick.blockId)
+
+    if (lastClick !== null && opener !== undefined) {
+      return { block: opener, container: doc.documentElement, itemPosition: lastClick.itemPosition, viaPanel: true }
+    }
+
+    const panelBlock = [...(view?.blocks.values() ?? [])].find((block) => block.type === panelType && block.removed === false)
+
+    if (panelBlock === undefined) {
+      return null
+    }
+
+    return { block: panelBlock, container: doc.documentElement, itemPosition: null, viaPanel: true }
   }
 
   function trackedById(blockId: string): TrackedBlock | undefined {
@@ -390,42 +403,21 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     return [...view.blocks.values()].find((block) => block.blockId === blockId)
   }
 
-  function blockForPanel(fallbackType: string): TrackedBlock | undefined {
-    const opener = lastBlockClick === null ? undefined : trackedById(lastBlockClick.blockId)
-
-    if (opener !== undefined) {
-      return opener
-    }
-
-    return [...(view?.blocks.values() ?? [])].find((block) => block.type === fallbackType && block.removed === false)
-  }
-
   // The link_role and item_position of a click, left out when they do not apply.
   function clickParts(click: BlockClick, clicked: ClickedBlock): Record<string, unknown> {
-    if (click.target === null || clicked.container === undefined || clicked.block === undefined) {
+    if (click.target === null) {
       return {}
     }
 
-    const { container, block } = clicked
-    const itemPosition = clicked.viaPanel ? panelItemPosition(clicked) : site.itemPosition(click.target, container, block.type)
-    const parts = { link_role: site.linkRole(click.target, container, block.type), item_position: itemPosition }
+    const parts = { link_role: site.linkRole(click.target, clicked.container, clicked.block.type), item_position: clicked.itemPosition }
 
     return Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== null))
   }
 
-  function panelItemPosition(clicked: ClickedBlock): number | null {
-    return lastBlockClick?.blockId === clicked.blockId ? lastBlockClick.itemPosition : null
-  }
+  function rememberBlockClick(blockId: string, itemPosition: number | null): void {
+    const earlierInSameBlock = lastBlockClick?.blockId === blockId ? lastBlockClick.itemPosition : null
 
-  function rememberBlockClick(clicked: ClickedBlock, parts: Record<string, unknown>): void {
-    if (clicked.viaPanel) {
-      return
-    }
-
-    const position = parts.item_position
-    const earlierInSameBlock = lastBlockClick?.blockId === clicked.blockId ? lastBlockClick.itemPosition : null
-
-    lastBlockClick = { blockId: clicked.blockId, itemPosition: typeof position === 'number' ? position : earlierInSameBlock }
+    lastBlockClick = { blockId, itemPosition: itemPosition ?? earlierInSameBlock }
   }
 
   function record(name: string, payload: Record<string, unknown>): Promise<void> {
@@ -433,10 +425,10 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       return Promise.resolve()
     }
 
-    return send(name, { page_view_id: view.pageViewId, query: view.query, engine: site.identifier(), t: elapsed(), ...payload })
+    return send(name, { page_view_id: view.pageViewId, query: view.query, engine: site.identifier(), elapsed_ms: elapsedMs(), ...payload })
   }
 
-  function elapsed(): number {
+  function elapsedMs(): number {
     if (view === null) {
       return 0
     }

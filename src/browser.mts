@@ -48,7 +48,7 @@ class PageEventsSearchBrowserModule extends REXClientModule {
 
     this.startOnSite()
       .catch((error: unknown) => {
-        console.debug('[rex-page-events-search] could not start', error)
+        console.warn('[rex-page-events-search] could not start', error)
       })
   }
 
@@ -73,7 +73,7 @@ class PageEventsSearchBrowserModule extends REXClientModule {
   startOnMatchingSite(configuration: REXPageEventsSearchConfiguration): Promise<void> {
     warnAboutDefaultRules(configuration.sites?.['default'])
 
-    return configuredSites(this.sites, configuration)
+    return Promise.all(this.sites.map((site) => site.configured(configuration.sites?.[site.identifier()])))
       .then((sites) => {
         const site = sites.find((candidate) => candidate.onSite(window.location))
 
@@ -87,10 +87,6 @@ class PageEventsSearchBrowserModule extends REXClientModule {
         startWhenShown(() => startSearchPageRecording(settings, site, sendRecord, watchLabels), document)
       })
   }
-}
-
-function configuredSites(sites: SearchSite[], configuration: REXPageEventsSearchConfiguration): Promise<SearchSite[]> {
-  return Promise.all(sites.map((site) => site.configured(configuration.sites?.[site.identifier()])))
 }
 
 function waitForConfiguration(): Promise<REXConfiguration> {
@@ -114,10 +110,6 @@ function waitForConfiguration(): Promise<REXConfiguration> {
   return Promise.race([answer, noAnswer])
 }
 
-function send(name: string, payload: Record<string, unknown>): Promise<unknown> {
-  return chrome.runtime.sendMessage({ messageType: MESSAGE_TYPE, event: { name, payload } })
-}
-
 function labelWatcher(prefix: string, classNames: string[]): (listener: () => void) => void {
   return (listener) => {
     watchLabelClasses(prefix, classNames, listener, document)
@@ -125,10 +117,10 @@ function labelWatcher(prefix: string, classNames: string[]): (listener: () => vo
 }
 
 function sendRecord(name: string, payload: Record<string, unknown>): Promise<void> {
-  return send(name, payload)
+  return chrome.runtime.sendMessage({ messageType: MESSAGE_TYPE, event: { name, payload } })
     .then(() => undefined)
     .catch((error: unknown) => {
-      console.debug('[rex-page-events-search] sendMessage failed', error)
+      console.warn('[rex-page-events-search] sendMessage failed', error)
     })
 }
 

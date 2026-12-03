@@ -249,6 +249,18 @@ test('a page view records whether its window had focus when it started', async (
   await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).find((event) => event.phase === 'start')?.window_focused).toBe(hasFocus)
 })
 
+test('a record gives the milliseconds since its page view started as elapsed_ms', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).length).toBeGreaterThan(0)
+  const start = (await searchEvents(serviceWorker, 'page')).find((event) => event.phase === 'start')
+  const block = (await searchEvents(serviceWorker, 'block'))[0]
+  expect(start.t).toBe(undefined)
+  expect(start.elapsed_ms).toBeGreaterThanOrEqual(0)
+  expect(block.elapsed_ms).toBeGreaterThanOrEqual(start.elapsed_ms)
+})
+
 test('a page view on a saved Google results page records the language Google declares', async ({ context, extensionId, serviceWorker }) => {
   await openTestHome(context, extensionId)
   await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')

@@ -1,5 +1,5 @@
 import { type SearchSite } from './search-site.mjs'
-import { type REXPageEventsSearchConfiguration, type SearchSettings } from './types.mjs'
+import { type REXPageEventsSearchConfiguration, type REXPageEventsSearchSiteConfiguration, type SearchSettings } from './types.mjs'
 
 export const CONFIGURATION_KEY = 'page_events_search'
 
@@ -24,25 +24,54 @@ export function readConfiguration(all: Record<string, unknown> | undefined): REX
   return section
 }
 
+const SETTING_CHECKS: { [key in keyof SearchSettings]: (value: unknown) => boolean } = {
+  visibility_step: (value) => isNumber(value) && value > 0 && value <= 1,
+  coalesce_ms: (value) => isNumber(value) && value >= 0,
+  record_clicks: isBoolean,
+  compensate_sticky_header: isBoolean,
+  unclaimed_block_types: isStringArray,
+  query_check_ms: (value) => isNumber(value) && value > 0,
+  block_check_ms: (value) => isNumber(value) && value >= 0,
+}
+
 // Defaults first, then `sites.default`, then the site's own entry.
 export function settingsForSite(configuration: REXPageEventsSearchConfiguration, site: SearchSite): SearchSettings {
   const settings: SearchSettings = { ...SETTINGS_DEFAULTS }
-  const defaultSite = configuration.sites?.['default']
-  const thisSite = configuration.sites?.[site.identifier()]
 
-  if (defaultSite !== undefined) {
-    Object.assign(settings, defaultSite)
-  }
-
-  if (thisSite !== undefined) {
-    Object.assign(settings, thisSite)
-  }
-
-  if (isStringArray(settings.unclaimed_block_types) === false) {
-    settings.unclaimed_block_types = SETTINGS_DEFAULTS.unclaimed_block_types
-  }
+  applySiteEntry(settings, configuration.sites?.['default'], 'default')
+  applySiteEntry(settings, configuration.sites?.[site.identifier()], site.identifier())
 
   return settings
+}
+
+function applySiteEntry(settings: SearchSettings, entry: REXPageEventsSearchSiteConfiguration | undefined, entryName: string): void {
+  if (entry === undefined) {
+    return
+  }
+
+  for (const key of Object.keys(SETTING_CHECKS) as (keyof SearchSettings)[]) {
+    const value = entry[key]
+
+    if (value === undefined) {
+      continue
+    }
+
+    if (SETTING_CHECKS[key](value) === false) {
+      console.warn(`[rex-page-events-search] sites.${entryName}.${key} is unusable and is ignored; the default is kept`)
+
+      continue
+    }
+
+    Object.assign(settings, { [key]: value })
+  }
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === 'boolean'
 }
 
 function isStringArray(value: unknown): value is string[] {

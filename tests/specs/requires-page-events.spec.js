@@ -6,7 +6,7 @@ import { test, expect, openTestHome, openSearch, readFixture, recordedEvents } f
 // page_hide instead of page_show.
 
 const pageEvents = async (serviceWorker, eventType) => (await recordedEvents(serviceWorker))
-  .filter((event) => event.name === 'rex-page-event' && event.event_type === eventType)
+  .filter((event) => event.name === 'rex-page-event' && event.payload.event_type === eventType)
 
 test('importing the module registers the service-worker half of rex-page-events', async ({ context, extensionId, serviceWorker }) => {
   await openTestHome(context, extensionId)

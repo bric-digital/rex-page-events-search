@@ -8,7 +8,7 @@ async function blockRecord(serviceWorker, change, title) {
 
 async function turnLabelingOff(home) {
   await home.evaluate(async () => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
     configuration.page_manipulation.enabled = false
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
   })

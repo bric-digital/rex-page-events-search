@@ -1,9 +1,10 @@
+import { type REXMessage } from '@bric/rex-core/types'
+
 export const MESSAGE_TYPE = 'pageEventsSearchEvent'
 
 export const LINK_SELECTOR = 'a[href], [role="link"]'
 
-export interface PageEventsSearchMessage {
-  messageType: string
+export interface PageEventsSearchMessage extends REXMessage {
   event?: { name: string, payload: Record<string, unknown> }
 }
 

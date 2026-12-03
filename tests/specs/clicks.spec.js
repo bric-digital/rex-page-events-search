@@ -20,12 +20,14 @@ async function settledSearchClicks(serviceWorker, expectedCount) {
 }
 
 async function pageEventClicks(serviceWorker) {
-  return (await recordedEvents(serviceWorker)).filter((event) => event.name === 'rex-page-event' && event.event_type === 'click')
+  return (await recordedEvents(serviceWorker))
+    .filter((event) => event.name === 'rex-page-event' && event.payload.event_type === 'click')
+    .map((event) => event.payload)
 }
 
 async function setSiteSettings(home, settings) {
   await home.evaluate(async (value) => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
 
     configuration.page_events_search.sites = { default: value }
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })

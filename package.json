@@ -1,6 +1,6 @@
 {
   "name": "@bric/rex-page-events-search",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "REX module that extends rex-page-events with search results pages: which result blocks were on screen, how much of each and for how long, and which were clicked.",
   "keywords": [
     "extension",
@@ -32,13 +32,13 @@
     "release:tag": "node scripts/tag-release.mjs"
   },
   "dependencies": {
-    "@bric/rex-core": "github:bric-digital/rex-core#v0.1.0",
-    "@bric/rex-page-events": "github:bric-digital/rex-page-events",
-    "@bric/rex-types": "github:bric-digital/rex-types",
+    "@bric/rex-core": "github:bric-digital/rex-core#messaging-refactor",
+    "@bric/rex-page-events": "github:bric-digital/rex-page-events#messaging-refactor",
+    "@bric/rex-types": "github:bric-digital/rex-types#messaging-refactor",
     "jquery": "4.0.0"
   },
   "devDependencies": {
-    "@bric/rex-page-manipulation": "github:bric-digital/rex-page-manipulation",
+    "@bric/rex-page-manipulation": "github:bric-digital/rex-page-manipulation#messaging-refactor",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.0",
     "@types/jquery": "4.0.1",

@@ -19,7 +19,7 @@ npm install github:bric-digital/rex-page-events-search
 Entry points:
 
 - `@bric/rex-page-events-search/browser`: the browser part, which records. Import it in the host's browser bundle.
-- `@bric/rex-page-events-search/service-worker`: the service worker part, which adds `tab_id`, `window_id` and `date` to each record and passes it to rex-core's event bus. Import it in the host's service worker.
+- `@bric/rex-page-events-search/service-worker`: the service worker part, which adds `tab_id` and `window_id` to each record and sends it to rex-core as a `persistEvent` message. Import it in the host's service worker.
 
 Reference each imported plugin in the entry file, for example by logging it, so the bundler keeps it.
 
@@ -165,7 +165,7 @@ Changing a rule during a study changes what a recorded value, such as `type`, me
 
 ## Records
 
-Each record is `{ name, payload }`, the shape rex-search-mirror uses. Every payload has:
+Each record is a `persistEvent` message with the record's `name`, `source` `rex-page-events-search`, the time in `when`, and the fields below in `payload`. Every payload has:
 
 | Field | Meaning |
 |---|---|
@@ -174,7 +174,8 @@ Each record is `{ name, payload }`, the shape rex-search-mirror uses. Every payl
 | `engine` | The site's identifier, such as `google`. |
 | `t` | Milliseconds since the page view started. |
 | `tab_id`, `window_id` | The tab and window, added by the service worker part. Join with rex-page-events on `tab_id` and time. |
-| `date` | The time the service worker part received the record, in epoch milliseconds. |
+
+The message's `when` is the time the service worker part received the record, a rex-core `DateString`.
 
 ### Page record (`page-events-search-page`)
 

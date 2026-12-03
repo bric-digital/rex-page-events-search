@@ -2,7 +2,7 @@
 
 // Loads the bundled configuration through rex-core and shows the test extension's main screen.
 
-import { type REXUIDefinition } from '@bric/rex-core/common'
+import { type REXUIDefinition } from '@bric/rex-core/types'
 import { rexCorePlugin, REXExtensionModule, registerREXModule } from '@bric/rex-core/extension'
 
 rexCorePlugin.loadInitialConfigation('config.json')

@@ -42,7 +42,7 @@ export async function openTestHome(context, extensionId) {
 
   await home.waitForLoadState()
   await home.waitForFunction(async () => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
 
     return configuration?.page_events_search !== undefined
   }, null, { timeout: CONFIGURATION_TIMEOUT_MS, polling: 250 })
@@ -88,15 +88,15 @@ export function recordedEvents(serviceWorker) {
 export async function searchEvents(serviceWorker, name) {
   return (await recordedEvents(serviceWorker))
     .filter((event) => event.name === `page-events-search-${name}`)
-    .map((event) => event.payload)
-    .sort((a, b) => a.date - b.date || a.t - b.t)
+    .map((event) => ({ ...event.payload, when: event.when }))
+    .sort((a, b) => a.when - b.when || a.t - b.t)
 }
 
 // Stores the configuration with `change` applied to the page_events_search section, and with labeling by
 // rex-page-manipulation on or off.
 export async function configureSearch(home, change, { labeling = true } = {}) {
   await home.evaluate(async ({ sectionChange, labelingOn }) => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
 
     Object.assign(configuration.page_events_search, sectionChange)
     configuration.page_manipulation.enabled = labelingOn

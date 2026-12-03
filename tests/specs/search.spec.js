@@ -80,7 +80,49 @@ test('organic blocks carry the Search Mirror fields; others carry none', async (
   expect(first.link).toMatch(/^\/goto\?/)
   expect(blocks.filter((block) => block.type !== 'organic').every((block) => block.link === null && block.title === null)).toBe(true)
   expect(typeof first.tab_id).toBe('number')
-  expect(typeof first.date).toBe('number')
+  expect(typeof first.when).toBe('number')
+})
+
+test('a record is a persistEvent message from rex-page-events-search with its time in when', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const before = Date.now()
+  await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
+
+  const blockMessages = async () => (await recordedEvents(serviceWorker)).filter((event) => event.name === 'page-events-search-block')
+
+  await expect.poll(async () => (await blockMessages()).length, { timeout: 10000 }).toBeGreaterThan(0)
+  const [message] = await blockMessages()
+
+  expect(message.source).toBe('rex-page-events-search')
+  expect(message.whenIsDateString).toBe(true)
+  expect(message.when).toBeGreaterThanOrEqual(before)
+  expect(message.when).toBeLessThanOrEqual(Date.now())
+  expect(typeof message.payload.tab_id).toBe('number')
+  expect(typeof message.payload.window_id).toBe('number')
+  expect(message.payload.query).toBe('gyms near me')
+  expect(message.payload).not.toHaveProperty('date')
+  expect(message.payload).not.toHaveProperty('name')
+  expect(message.payload).not.toHaveProperty('payload')
+})
+
+test('the service worker part replies once to its own message and to no other', async ({ serviceWorker }) => {
+  const replies = await serviceWorker.evaluate(async () => {
+    const send = (message) => new Promise((resolve) => {
+      self.rexCorePlugin.handleMessage(message, null, (responses) => resolve(responses))
+    })
+    const otherReplies = []
+    const otherHandled = self.rexPageEventsSearchPlugin.handleMessage({ messageType: 'somethingElse' }, null, (reply) => otherReplies.push(reply))
+
+    return {
+      recorded: await send({ messageType: 'pageEventsSearchEvent', event: { name: 'page-events-search-state', payload: { state: 'focus' } } }),
+      noEvent: await send({ messageType: 'pageEventsSearchEvent' }),
+      other: { handled: otherHandled, replies: otherReplies },
+    }
+  })
+
+  expect(replies.recorded).toEqual([{ messageType: 'pageEventsSearchEvent', handler: 'rex-page-events-search', outcome: 'success' }])
+  expect(replies.noEvent).toEqual([{ messageType: 'pageEventsSearchEvent', handler: 'rex-page-events-search', outcome: 'error', error: { message: 'pageEventsSearchEvent needs an event.' } }])
+  expect(replies.other).toEqual({ handled: false, replies: [] })
 })
 
 test('visibility is recorded as share and pixels, and follows scrolling', async ({ context, extensionId, serviceWorker }) => {
@@ -165,7 +207,7 @@ test('clicks record the block and whether they landed on a link', async ({ conte
 test('turning the module off in configuration stops its records', async ({ context, extensionId, serviceWorker }) => {
   const home = await openTestHome(context, extensionId)
   await home.evaluate(async () => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
     configuration.page_events_search.enabled = false
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
   })
@@ -235,7 +277,7 @@ test('the test bundle holds one copy of rex-core', async () => {
 test('with labeling off, a page view is recorded with no blocks, and the missing labels are logged when it ends', async ({ context, extensionId, serviceWorker }) => {
   const home = await openTestHome(context, extensionId)
   await home.evaluate(async () => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
     configuration.page_manipulation.enabled = false
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
   })
@@ -270,7 +312,7 @@ test('a block added after load is found once it is labeled', async ({ context, e
 test('a page_manipulation section that cannot be read still lets page views be recorded', async ({ context, extensionId, serviceWorker }) => {
   const home = await openTestHome(context, extensionId)
   await home.evaluate(async () => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
     configuration.page_manipulation.page_elements = {}
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
   })
@@ -297,7 +339,7 @@ test('a block is recorded as found right after its label is added', async ({ con
   const found = (await searchEvents(serviceWorker, 'block')).find((event) => event.title === 'Late')
 
   expect(Number.isFinite(labeledAt)).toBe(true)
-  expect(found.date - labeledAt).toBeLessThan(150)
+  expect(found.when - labeledAt).toBeLessThan(150)
 })
 
 test('with labeling on, the missing labels are not logged when the page view ends', async ({ context, extensionId, serviceWorker }) => {
@@ -318,7 +360,7 @@ test('with labeling on, the missing labels are not logged when the page view end
 test('a page view whose block label appears after it starts logs no missing labels when it ends', async ({ context, extensionId, serviceWorker }) => {
   const home = await openTestHome(context, extensionId)
   await home.evaluate(async () => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
     configuration.page_manipulation.enabled = false
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
   })
@@ -341,7 +383,7 @@ test('a page view whose block label appears after it starts logs no missing labe
 test('with labeling off, the missing labels are logged once per page view', async ({ context, extensionId, serviceWorker }) => {
   const home = await openTestHome(context, extensionId)
   await home.evaluate(async () => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
     configuration.page_manipulation.enabled = false
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
   })
@@ -364,7 +406,7 @@ test('with labeling off, the missing labels are logged once per page view', asyn
 test('with no page_manipulation section, page views are still recorded and the missing labels are logged', async ({ context, extensionId, serviceWorker }) => {
   const home = await openTestHome(context, extensionId)
   await home.evaluate(async () => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
     delete configuration.page_manipulation
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })
   })

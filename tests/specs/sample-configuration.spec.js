@@ -30,7 +30,7 @@ test('the module records a page with the sample configuration', async ({ context
   const home = await openTestHome(context, extensionId)
 
   await home.evaluate(async (section) => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
 
     configuration.page_events_search = section
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })

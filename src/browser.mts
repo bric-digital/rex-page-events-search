@@ -1,5 +1,11 @@
 import { REXClientModule, registerREXModule, injectREXSelectors } from '@bric/rex-core/browser'
 import pageEventsPlugin from '@bric/rex-page-events/browser'
+import {
+  type REXConfiguration,
+  type REXMessageResponse,
+  type REXWaitForConfigurationMessage,
+  type REXWaitForConfigurationMessageResponse,
+} from '@bric/rex-core/types'
 
 import { readConfiguration, settingsForSite } from './configuration.mjs'
 import { warnAboutDefaultRules } from './site-rules.mjs'
@@ -48,7 +54,7 @@ class PageEventsSearchBrowserModule extends REXClientModule {
 
   startOnSite(): Promise<void> {
     return waitForConfiguration()
-      .then((all: Record<string, unknown> | undefined) => {
+      .then((all: REXConfiguration) => {
         const configuration = readConfiguration(all)
         const isTopFrame = window === window.top
 
@@ -87,8 +93,18 @@ function configuredSites(sites: SearchSite[], configuration: REXPageEventsSearch
   return Promise.all(sites.map((site) => site.configured(configuration.sites?.[site.identifier()])))
 }
 
-function waitForConfiguration(): Promise<Record<string, unknown> | undefined> {
-  const answer = chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', event: { timeout: CONFIGURATION_TIMEOUT_MS } })
+function waitForConfiguration(): Promise<REXConfiguration> {
+  const message: REXWaitForConfigurationMessage = { messageType: 'waitForConfiguration', timeoutMs: CONFIGURATION_TIMEOUT_MS }
+  const answer = chrome.runtime.sendMessage(message)
+    .then((responses: REXMessageResponse[] | undefined) => {
+      const reply = responses?.find((response) => response.messageType === 'waitForConfiguration')
+
+      if (reply?.outcome !== 'success') {
+        throw new Error(reply?.error?.message ?? 'no waitForConfiguration reply')
+      }
+
+      return (reply as REXWaitForConfigurationMessageResponse).configuration
+    })
   const noAnswer = new Promise<never>((_resolve, reject) => {
     setTimeout(() => {
       reject(new Error(`no configuration within ${CONFIGURATION_TIMEOUT_MS} ms`))

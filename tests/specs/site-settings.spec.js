@@ -6,7 +6,7 @@ const PAGE = `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="
 
 async function setSites(home, sites) {
   await home.evaluate(async (sitesValue) => {
-    const configuration = await chrome.runtime.sendMessage({ messageType: 'fetchConfiguration' })
+    const configuration = (await chrome.runtime.sendMessage({ messageType: 'waitForConfiguration', timeoutMs: 1000 }))[0].configuration
 
     configuration.page_events_search.sites = sitesValue
     await chrome.runtime.sendMessage({ messageType: 'updateConfiguration', configuration })

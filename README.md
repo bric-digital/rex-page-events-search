@@ -1,5 +1,7 @@
 # rex-page-events-search
 
+Current release: `v0.1.0`. Versions follow rex-core's rule: [RELEASING.md](https://github.com/bric-digital/rex-core/blob/main/RELEASING.md).
+
 A REX module that records how a search results page is laid out and used: which result blocks were on screen, how much of each and for how long, and which were clicked. It extends rex-page-events, which records the general page, tab and click events. BRIC decided each rule below.
 
 rex-search-mirror records the results a search returned: each organic result's title, displayed address and link, as the page showed them. It does not record whether a participant saw or clicked a result. This module records that: every block on the page, from the top row to the right-hand panel, how much of each was on screen and for how long, and each click with the block it was in. The records of the two modules can be joined on a result's `link`.

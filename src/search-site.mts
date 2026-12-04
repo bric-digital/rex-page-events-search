@@ -1,5 +1,5 @@
 import { findBlocks, type FoundBlock } from './blocks.mjs'
-import { type BlockRules, type LinkRole, type REXPageEventsSearchSiteRuleOverrides } from './types.mjs'
+import { type BlockRules, type BlockRulesSource, type LinkRole, type REXPageEventsSearchSiteRuleOverrides } from './types.mjs'
 
 export class SearchSite {
   constructor() {
@@ -37,6 +37,10 @@ export class SearchSite {
 
   blockRules(): BlockRules {
     throw new Error('Implement blockRules in subclasses.')
+  }
+
+  blockRulesSource(): BlockRulesSource {
+    return 'default'
   }
 
   // Which part of a result a click was on; null when the click is not on a link.

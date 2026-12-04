@@ -104,6 +104,36 @@ test('a rule that throws when evaluated keeps the default rules for that page an
   expect(warnings.filter((text) => text.includes('block_types'))).toEqual([])
 })
 
+test('block records say the configured rules typed them while the configured rules work', async ({ context, extensionId, serviceWorker }) => {
+  const google = { block_types: [{ name: 'organic', has_all: ['a h3', 'cite'] }] }
+  await typesWithSites(context, extensionId, serviceWorker, { google }, RESULTS(organic('Alpha')), 1)
+
+  expect((await searchEvents(serviceWorker, 'block')).map((event) => event.block_rules)).toEqual(['configured'])
+})
+
+test('block records say the default rules typed them when nothing is configured', async ({ context, extensionId, serviceWorker }) => {
+  await typesWithSites(context, extensionId, serviceWorker, {}, RESULTS(organic('Alpha')), 1)
+
+  expect((await searchEvents(serviceWorker, 'block')).map((event) => event.block_rules)).toEqual(['default'])
+})
+
+test('after a configured rule fails on a page, later block records say the default rules typed them', async ({ context, extensionId, serviceWorker }) => {
+  const { block_types: blockTypes } = await sampleGoogleEntry()
+  // Passes the check on a probe element whose text has an "e", and throws on a heading without one.
+  const throwsOnPage = { name: 'photos', first_heading: ':containsInsensitiveAny(\'["e", 1]\')' }
+  const { page } = await typesWithSites(context, extensionId, serviceWorker, { google: { block_types: [throwsOnPage, ...blockTypes] } }, RESULTS(organic('Beta')), 1)
+
+  await page.evaluate(() => document.getElementById('rso').insertAdjacentHTML('beforeend', '<div><h2>Photos</h2><div>A picture</div></div>'))
+  // The configured rule types Beta as photos; after the switch the default rules retype it as organic.
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).length, { timeout: 5000 }).toBe(3)
+  const records = (await searchEvents(serviceWorker, 'block')).map((event) => [event.block_id, event.change, event.type, event.block_rules])
+  expect(records).toEqual(expect.arrayContaining([
+    ['b1', 'found', 'photos', 'configured'],
+    ['b1', 'retyped', 'organic', 'default'],
+    ['b2', 'found', 'unknown', 'default'],
+  ]))
+})
+
 test('rule overrides under sites.default are ignored and logged', async ({ context, extensionId, serviceWorker }) => {
   const warnings = watchWarnings(context)
   const defaultEntry = { block_types: [{ name: 'organic', has_all: ['a h3', 'cite'] }] }

@@ -1,7 +1,7 @@
 import { findBlocks, type FoundBlock } from '../blocks.mjs'
 import { SearchSite } from '../search-site.mjs'
 import { configuredSiteRules, hasRuleOverrides, warnIgnored } from '../site-rules.mjs'
-import { LINK_SELECTOR, type BlockRules, type LinkRole, type LinkTexts, type REXPageEventsSearchSiteRuleOverrides, type SiteRules } from '../types.mjs'
+import { LINK_SELECTOR, type BlockRules, type BlockRulesSource, type LinkRole, type LinkTexts, type REXPageEventsSearchSiteRuleOverrides, type SiteRules } from '../types.mjs'
 
 const LABEL_CLASS_PREFIX = 'rex-serp-'
 
@@ -150,6 +150,10 @@ export class GoogleSearchSite extends SearchSite {
 
   blockRules(): BlockRules {
     return this.rules.block_rules
+  }
+
+  blockRulesSource(): BlockRulesSource {
+    return this.fallbackBlockRules === null ? 'default' : 'configured'
   }
 
   configured(entry: REXPageEventsSearchSiteRuleOverrides | undefined): Promise<SearchSite> {

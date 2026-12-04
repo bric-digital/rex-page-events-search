@@ -2,7 +2,7 @@ import { type FoundBlock } from './blocks.mjs'
 import { claimLinkClick } from './claims.mjs'
 import { type BlockClick, watchClicks } from './clicks.mjs'
 import { type SearchSite } from './search-site.mjs'
-import { type SearchSettings } from './types.mjs'
+import { type BlockRulesSource, type SearchSettings } from './types.mjs'
 import { measureStickyHeader } from './header.mjs'
 import { currentPageState, watchPageState } from './page-state.mjs'
 import { createVisibilityObserver, type VisibilityChange } from './visibility.mjs'
@@ -28,6 +28,7 @@ interface TrackedBlock {
   typePosition: number
   fields: Record<string, string | null>
   flags: Record<string, boolean>
+  blockRules: BlockRulesSource
   removed: boolean
 }
 
@@ -158,6 +159,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     noteBlockLabels()
 
     const current = site.findBlocks(doc).filter((found) => retiredElements.has(found.element) === false)
+    const blockRules = site.blockRulesSource()
 
     markRemovedAndRestored(new Set(current.map((found) => found.element)))
 
@@ -167,7 +169,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       const typePosition = (countByType.get(found.type) ?? 0) + 1
 
       countByType.set(found.type, typePosition)
-      trackFoundBlock(found, index + 1, typePosition)
+      trackFoundBlock(found, index + 1, typePosition, blockRules)
     })
   }
 
@@ -191,7 +193,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     }
   }
 
-  function trackFoundBlock(found: FoundBlock, position: number, typePosition: number): void {
+  function trackFoundBlock(found: FoundBlock, position: number, typePosition: number, blockRules: BlockRulesSource): void {
     if (view === null) {
       return
     }
@@ -207,6 +209,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
         typePosition,
         fields: found.fields,
         flags: found.flags,
+        blockRules,
         removed: false,
       }
 
@@ -225,7 +228,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       return
     }
 
-    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags })
+    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, blockRules })
     record(EVENTS.block, { ...blockPayload(existing), change: retyped ? 'retyped' : 'moved' })
   }
 
@@ -236,6 +239,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       column: block.column,
       position: block.position,
       type_position: block.typePosition,
+      block_rules: block.blockRules,
       ...block.fields,
       ...block.flags,
     }

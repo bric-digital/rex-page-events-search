@@ -159,7 +159,7 @@ Configuration cannot add a field or a flag: a new name is ignored and logged, an
 
 A configured list pins the rules: a later change to the module's default list does not reach a host that configured its own list, for example by copying the one in `config.sample.json`.
 
-Overrides are checked once, when the page loads. Each configured selector is tried on a small element with text, with the engine it runs in: the browser's own for `has`, `has_all`, `is` and flags, jQuery for headings and fields. An unusable override is ignored, its default is kept, and a warning names it. For `block_types`, one unusable item makes the whole list ignored, because a partial list would change the order. A rule that passes that check but fails on a page switches that page to the default rules, with one warning, until the page is loaded again.
+Overrides are checked once, when the page loads. Each configured selector is tried on a small element with text, with the engine it runs in: the browser's own for `has`, `has_all`, `is` and flags, jQuery for headings and fields. An unusable override is ignored, its default is kept, and a warning names it. For `block_types`, one unusable item makes the whole list ignored, because a partial list would change the order. A rule that passes that check but fails on a page switches that page to the default rules, with one warning, until the page is loaded again. Block records made after the switch have `block_rules: default`, so a `retyped` or `moved` record that the switch caused can be told from one the page caused.
 
 Changing a rule during a study changes what a recorded value, such as `type`, means from that point. Collectors built on rex-data-collection, such as rex-local-download, store a `configuration-hash` in each record's metadata, which tells which configuration a record was made under.
 
@@ -183,7 +183,7 @@ The message's `when` is the time the service worker part received the record, a 
 
 ### Block record (`page-events-search-block`)
 
-`change` is `found`, `moved`, `retyped`, `removed` or `restored`. The record also has `block_id`, `type`, `column` (`top`, `main` or `right` for Google), `position` (1-based, in page order), `type_position` (1-based, among blocks of the same type), the fields `link`, `title`, `citation` and `site_name`, and the flag `contains_ads`. Fields are null except for `organic` blocks.
+`change` is `found`, `moved`, `retyped`, `removed` or `restored`. The record also has `block_id`, `type`, `column` (`top`, `main` or `right` for Google), `position` (1-based, in page order), `type_position` (1-based, among blocks of the same type), `block_rules` (`configured` when the site's own entry has rule overrides and they are in use, `default` otherwise), the fields `link`, `title`, `citation` and `site_name`, and the flag `contains_ads`. Fields are null except for `organic` blocks.
 
 On Google, types are checked in order, most specific first, and the first match wins. A sponsored listing does not make a block an ad; `contains_ads` records it. Heading text is matched with rex-core's `:trimmedTextEquals`, whose argument is a regular expression matched against the whole text. `site_name` is found by the page's structure, because Google obfuscates its class names.
 

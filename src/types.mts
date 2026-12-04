@@ -122,3 +122,6 @@ export interface PanelRule {
 }
 
 export type LinkRole = 'main' | 'website' | 'directions' | 'call' | 'schedule' | 'search' | 'sitelink' | 'other'
+
+// Where the block rules in use came from: the site's configuration entry, or the site's own defaults.
+export type BlockRulesSource = 'configured' | 'default'

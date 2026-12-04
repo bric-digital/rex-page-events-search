@@ -68,9 +68,12 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
   let lastBlockClick: LastBlockClick | null = null
 
   const visibility = createVisibilityObserver(queueExposure, settings.visibility_step)
+  const blockSizes = new ResizeObserver(onBlockSizes)
+  const sizedBlocks = new WeakSet<Element>()
 
   win.addEventListener('scroll', scheduleHeaderCheck, { passive: true })
   win.addEventListener('resize', scheduleHeaderCheck)
+  win.addEventListener('resize', scheduleBlockCheck)
   new MutationObserver(scheduleBlockCheck).observe(doc.documentElement, { childList: true, subtree: true })
   watchLabels(onLabelsAdded)
   win.setInterval(checkForNewQuery, settings.query_check_ms)
@@ -144,6 +147,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     }
 
     visibility.unwatchAll()
+    blockSizes.disconnect()
     lastFraction.clear()
     view = null
   }
@@ -187,11 +191,13 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       if (isPresent === false && block.removed === false) {
         block.removed = true
         visibility.unwatch(element)
+        blockSizes.unobserve(element)
         record(EVENTS.block, { ...blockPayload(block), change: 'removed' })
       } else if (isPresent === true && block.removed === true) {
         block.removed = false
         block.geometry = measureBlock(element)
         visibility.watch(element, block.blockId)
+        blockSizes.observe(element)
         record(EVENTS.block, { ...blockPayload(block), change: 'restored' })
       }
     }
@@ -220,6 +226,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
 
       view.blocks.set(found.element, block)
       visibility.watch(found.element, block.blockId)
+      blockSizes.observe(found.element)
       record(EVENTS.block, { ...blockPayload(block), change: 'found' })
 
       return
@@ -466,6 +473,23 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
   function onLabelsAdded(): void {
     checkForNewQuery()
     refreshBlocks()
+  }
+
+  // A ResizeObserver reports each element once when it starts observing it; only later reports are changes.
+  function onBlockSizes(entries: ResizeObserverEntry[]): void {
+    let changed = false
+
+    for (const entry of entries) {
+      if (sizedBlocks.has(entry.target)) {
+        changed = true
+      } else {
+        sizedBlocks.add(entry.target)
+      }
+    }
+
+    if (changed === true) {
+      scheduleBlockCheck()
+    }
   }
 
   function scheduleBlockCheck(): void {

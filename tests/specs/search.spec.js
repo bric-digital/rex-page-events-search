@@ -602,3 +602,14 @@ test('an organic result without a snippet records null', async ({ context, exten
 
   expect(await firstBlock(context, serviceWorker, SYNTHETIC())).toMatchObject({ type: 'organic', snippet: null })
 })
+
+test('a block hidden by a style change is recorded as resized with no box', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await page.evaluate(() => { document.querySelectorAll('#rso > div')[1].style.display = 'none' })
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).find((event) => event.block_id === 'b2' && event.change === 'resized'))
+    .toMatchObject({ top_px: null, height_px: 0, width_px: 0 })
+})

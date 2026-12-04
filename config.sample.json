@@ -130,6 +130,10 @@
           "site_name": {
             "selector": "a:has(h3) div:has(+ div > cite) > span",
             "enabled": true
+          },
+          "snippet": {
+            "selector": "[data-sncf=\"1\"]",
+            "enabled": true
           }
         },
         "flags": {

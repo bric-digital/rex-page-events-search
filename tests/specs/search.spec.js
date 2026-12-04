@@ -78,7 +78,7 @@ test('organic blocks carry the Search Mirror fields; others carry none', async (
   expect(first).toMatchObject({ title: 'JAD 10 GOR Hox sul Taknox, WEN - Piffim 3311 - Qua', query: 'gyms near me', engine: 'google' })
   expect(first.citation).toMatch(/^https:\/\/www\.site-\d+\.example/)
   expect(first.link).toMatch(/^\/goto\?/)
-  expect(blocks.filter((block) => block.type !== 'organic').every((block) => block.link === null && block.title === null)).toBe(true)
+  expect(blocks.filter((block) => block.type !== 'organic').every((block) => block.link === null && block.title === null && block.snippet === null)).toBe(true)
   expect(typeof first.tab_id).toBe('number')
   expect(typeof first.when).toBe('number')
 })
@@ -579,3 +579,26 @@ test('blocks that are not organic have no domain', async ({ context, extensionId
   expect(others.every((block) => block.domain === null)).toBe(true)
 })
 
+const SNIPPET = '<div data-sncf="1"><div><span>Oct 9, 2024 — </span><em>Plumbing</em> services in town.</div></div>'
+const EXTRAS = '<div data-sncf="2"><span>Missing:</span> <s>open</s></div>'
+const resultWithSnippet = (extra) => `<div data-rpos="1"><a href="/goto?Alpha"><h3>Alpha</h3></a><cite>https://alpha.example › page</cite>${extra}</div>`
+
+test('an organic result records its snippet', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+
+  expect(await firstBlock(context, serviceWorker, pageWith(resultWithSnippet(SNIPPET))))
+    .toMatchObject({ type: 'organic', snippet: 'Oct 9, 2024 — Plumbing services in town.' })
+})
+
+test('extras after the snippet are not part of it', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+
+  expect(await firstBlock(context, serviceWorker, pageWith(resultWithSnippet(`${SNIPPET}${EXTRAS}`))))
+    .toMatchObject({ type: 'organic', snippet: 'Oct 9, 2024 — Plumbing services in town.' })
+})
+
+test('an organic result without a snippet records null', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+
+  expect(await firstBlock(context, serviceWorker, SYNTHETIC())).toMatchObject({ type: 'organic', snippet: null })
+})

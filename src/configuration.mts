@@ -126,6 +126,7 @@ const RULE_DETAILS = {
     title: FIELD_DETAILS,
     citation: FIELD_DETAILS,
     site_name: FIELD_DETAILS,
+    snippet: FIELD_DETAILS,
   },
   flags: {
     contains_ads: { selector: 'String, optional. A CSS selector; the flag is true when an element inside the block matches it.' },

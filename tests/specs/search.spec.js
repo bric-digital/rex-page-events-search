@@ -456,3 +456,45 @@ test('with no page_manipulation section, page views are still recorded and the m
   await page.waitForTimeout(500)
   expect(pageLog.filter((text) => text.startsWith('[rex-page-events-search] no block labels'))).toHaveLength(1)
 })
+
+test('block records give each block\'s distance from the top of the page and its size', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  const blocks = (await currentBlocks(serviceWorker)).slice(0, 3)
+  expect(blocks.map((block) => [block.top_px, block.height_px])).toEqual([[0, 300], [300, 300], [600, 1800]])
+  expect(blocks.every((block) => block.width_px > 0)).toBe(true)
+})
+
+test('distance from the top counts content above the results', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, SYNTHETIC('<div style="height:100px"></div>'), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  expect((await currentBlocks(serviceWorker))[0].top_px).toBe(100)
+})
+
+test('a block found while the page is scrolled is measured from the top of the page', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await page.evaluate(() => {
+    window.scrollTo({ top: 400, behavior: 'instant' })
+    const late = document.createElement('div')
+    late.innerHTML = '<h2>People also ask</h2><p>late</p>'
+    document.getElementById('rso').append(late)
+  })
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).find((event) => event.type === 'people_also_ask' && event.change === 'found')?.top_px)
+    .toBe(4400)
+})
+
+test('a hidden block has no distance and no size', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const hidden = '<div style="display:none"><h2>People also ask</h2><p>hidden</p></div>'
+  await openSearch(context, SYNTHETIC().replace('<div id="rso">', `<div id="rso">${hidden}`), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(5)
+  expect((await currentBlocks(serviceWorker))[0]).toMatchObject({ top_px: null, height_px: 0, width_px: 0 })
+})

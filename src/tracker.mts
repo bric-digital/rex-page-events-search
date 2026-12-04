@@ -1,6 +1,7 @@
 import { type FoundBlock } from './blocks.mjs'
 import { claimLinkClick } from './claims.mjs'
 import { type BlockClick, watchClicks } from './clicks.mjs'
+import { type BlockGeometry, measureBlock } from './geometry.mjs'
 import { type SearchSite } from './search-site.mjs'
 import { type BlockRulesSource, type SearchSettings } from './types.mjs'
 import { measureStickyHeader } from './header.mjs'
@@ -29,6 +30,7 @@ interface TrackedBlock {
   fields: Record<string, string | null>
   flags: Record<string, boolean>
   blockRules: BlockRulesSource
+  geometry: BlockGeometry
   removed: boolean
 }
 
@@ -187,6 +189,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
         record(EVENTS.block, { ...blockPayload(block), change: 'removed' })
       } else if (isPresent === true && block.removed === true) {
         block.removed = false
+        block.geometry = measureBlock(element)
         visibility.watch(element, block.blockId)
         record(EVENTS.block, { ...blockPayload(block), change: 'restored' })
       }
@@ -210,6 +213,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
         fields: found.fields,
         flags: found.flags,
         blockRules,
+        geometry: measureBlock(found.element),
         removed: false,
       }
 
@@ -228,7 +232,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       return
     }
 
-    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, blockRules })
+    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, blockRules, geometry: measureBlock(found.element) })
     record(EVENTS.block, { ...blockPayload(existing), change: retyped ? 'retyped' : 'moved' })
   }
 
@@ -240,6 +244,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       position: block.position,
       type_position: block.typePosition,
       block_rules: block.blockRules,
+      ...block.geometry,
       ...block.fields,
       ...block.flags,
     }

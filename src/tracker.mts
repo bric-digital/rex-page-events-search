@@ -1,6 +1,7 @@
 import { type FoundBlock } from './blocks.mjs'
 import { claimLinkClick } from './claims.mjs'
 import { type BlockClick, watchClicks } from './clicks.mjs'
+import { resultDomain } from './domain.mjs'
 import { type BlockGeometry, geometryChanged, measureBlock } from './geometry.mjs'
 import { type SearchSite } from './search-site.mjs'
 import { type BlockRulesSource, type SearchSettings } from './types.mjs'
@@ -258,6 +259,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       block_rules: block.blockRules,
       ...block.geometry,
       ...block.fields,
+      domain: resultDomain(block.fields.link ?? null, block.fields.citation ?? null),
       ...block.flags,
     }
   }

@@ -530,3 +530,52 @@ test('a shift smaller than geometry_step_px records nothing', async ({ context, 
   expect((await searchEvents(serviceWorker, 'block')).some((event) => event.change === 'resized')).toBe(false)
 })
 
+// Organic results need a cite; a rich result's cite holds statistics, not an address.
+const NO_ADDRESS = '142.8K+ views · 1 month ago'
+const resultWith = (href, cite) => `<div data-rpos="1"><a href="${href}"><h3>Result</h3></a><cite>${cite}</cite></div>`
+const pageWith = (result) => `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso">${result}</div></div></div></body>`
+
+async function firstBlock(context, serviceWorker, html) {
+  await openSearch(context, html, 'domain')
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBeGreaterThan(0)
+
+  return (await currentBlocks(serviceWorker))[0]
+}
+
+test('an organic result records the domain of its displayed address', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+
+  expect(await firstBlock(context, serviceWorker, SYNTHETIC())).toMatchObject({ type: 'organic', domain: 'alpha.example' })
+})
+
+test('an organic result with a direct link records the link\'s domain without www', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const html = pageWith(resultWith('https://www.yelp.com/biz/x', 'https://other.example'))
+
+  expect(await firstBlock(context, serviceWorker, html)).toMatchObject({ type: 'organic', domain: 'yelp.com' })
+})
+
+test('a /url link gives the domain of its target', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const html = pageWith(resultWith('/url?q=https://www.tripadvisor.com/Restaurant_Review-x&amp;sa=U', NO_ADDRESS))
+
+  expect(await firstBlock(context, serviceWorker, html)).toMatchObject({ type: 'organic', domain: 'tripadvisor.com' })
+})
+
+test('a result with an opaque link and no displayed address has no domain', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const html = pageWith(resultWith('/goto?x', NO_ADDRESS))
+
+  expect(await firstBlock(context, serviceWorker, html)).toMatchObject({ type: 'organic', domain: null })
+})
+
+test('blocks that are not organic have no domain', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(13)
+  const others = (await currentBlocks(serviceWorker)).filter((block) => block.type !== 'organic')
+  expect(others.length).toBeGreaterThan(0)
+  expect(others.every((block) => block.domain === null)).toBe(true)
+})
+

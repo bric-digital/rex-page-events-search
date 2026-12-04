@@ -251,6 +251,15 @@ test('a field with enabled false is recorded as null', async ({ context, extensi
   expect(block.link).toBe('/goto?Alpha')
 })
 
+test('the snippet can be turned off in configuration', async ({ context, extensionId, serviceWorker }) => {
+  const google = { fields: { snippet: { enabled: false } } }
+  const html = RESULTS('<div data-rpos="1"><a href="/goto?Alpha"><h3>Alpha</h3></a><cite>https://alpha.example › page</cite><div data-sncf="1">A snippet.</div></div>')
+  const block = await blockWithGoogleEntry(context, extensionId, serviceWorker, google, html)
+
+  expect(block).toHaveProperty('snippet', null)
+  expect(block.title).toBe('Alpha')
+})
+
 const UNLABELED_RESULT = RESULTS('<div id="alpha" data-rpos="1"><a href="/goto?Alpha"><h3>Alpha</h3></a><cite>https://alpha.example › page</cite></div>')
 
 // Opens an unlabeled page with labeling off, then adds `className` to its result once the page view has started.

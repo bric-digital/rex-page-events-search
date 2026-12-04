@@ -1,6 +1,8 @@
 import { type FoundBlock } from './blocks.mjs'
 import { claimLinkClick } from './claims.mjs'
 import { type BlockClick, watchClicks } from './clicks.mjs'
+import { resultDomain } from './domain.mjs'
+import { type BlockGeometry, geometryChanged, measureBlock } from './geometry.mjs'
 import { type SearchSite } from './search-site.mjs'
 import { type BlockRulesSource, type SearchSettings } from './types.mjs'
 import { measureStickyHeader } from './header.mjs'
@@ -29,6 +31,7 @@ interface TrackedBlock {
   fields: Record<string, string | null>
   flags: Record<string, boolean>
   blockRules: BlockRulesSource
+  geometry: BlockGeometry
   removed: boolean
 }
 
@@ -65,9 +68,12 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
   let lastBlockClick: LastBlockClick | null = null
 
   const visibility = createVisibilityObserver(queueExposure, settings.visibility_step)
+  const blockSizes = new ResizeObserver(onBlockSizes)
+  const sizedBlocks = new WeakSet<Element>()
 
   win.addEventListener('scroll', scheduleHeaderCheck, { passive: true })
   win.addEventListener('resize', scheduleHeaderCheck)
+  win.addEventListener('resize', scheduleBlockCheck)
   new MutationObserver(scheduleBlockCheck).observe(doc.documentElement, { childList: true, subtree: true })
   watchLabels(onLabelsAdded)
   win.setInterval(checkForNewQuery, settings.query_check_ms)
@@ -141,6 +147,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     }
 
     visibility.unwatchAll()
+    blockSizes.disconnect()
     lastFraction.clear()
     view = null
   }
@@ -184,10 +191,13 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       if (isPresent === false && block.removed === false) {
         block.removed = true
         visibility.unwatch(element)
+        blockSizes.unobserve(element)
         record(EVENTS.block, { ...blockPayload(block), change: 'removed' })
       } else if (isPresent === true && block.removed === true) {
         block.removed = false
+        block.geometry = measureBlock(element)
         visibility.watch(element, block.blockId)
+        blockSizes.observe(element)
         record(EVENTS.block, { ...blockPayload(block), change: 'restored' })
       }
     }
@@ -210,26 +220,40 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
         fields: found.fields,
         flags: found.flags,
         blockRules,
+        geometry: measureBlock(found.element),
         removed: false,
       }
 
       view.blocks.set(found.element, block)
       visibility.watch(found.element, block.blockId)
+      blockSizes.observe(found.element)
       record(EVENTS.block, { ...blockPayload(block), change: 'found' })
 
       return
     }
 
+    const geometry = measureBlock(found.element)
     const retyped = existing.type !== found.type
     const moved = existing.position !== position || existing.typePosition !== typePosition
     const fieldsChanged = JSON.stringify(existing.fields) !== JSON.stringify(found.fields)
 
     if (retyped === false && moved === false && fieldsChanged === false) {
+      recordIfResized(existing, geometry)
+
       return
     }
 
-    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, blockRules })
+    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, blockRules, geometry })
     record(EVENTS.block, { ...blockPayload(existing), change: retyped ? 'retyped' : 'moved' })
+  }
+
+  function recordIfResized(block: TrackedBlock, geometry: BlockGeometry): void {
+    if (geometryChanged(block.geometry, geometry, settings.geometry_step_px) === false) {
+      return
+    }
+
+    block.geometry = geometry
+    record(EVENTS.block, { ...blockPayload(block), change: 'resized' })
   }
 
   function blockPayload(block: TrackedBlock): Record<string, unknown> {
@@ -240,7 +264,9 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       position: block.position,
       type_position: block.typePosition,
       block_rules: block.blockRules,
+      ...block.geometry,
       ...block.fields,
+      domain: resultDomain(block.fields.link ?? null, block.fields.citation ?? null),
       ...block.flags,
     }
   }
@@ -447,6 +473,23 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
   function onLabelsAdded(): void {
     checkForNewQuery()
     refreshBlocks()
+  }
+
+  // A ResizeObserver reports each element once when it starts observing it; only later reports are changes.
+  function onBlockSizes(entries: ResizeObserverEntry[]): void {
+    let changed = false
+
+    for (const entry of entries) {
+      if (sizedBlocks.has(entry.target)) {
+        changed = true
+      } else {
+        sizedBlocks.add(entry.target)
+      }
+    }
+
+    if (changed === true) {
+      scheduleBlockCheck()
+    }
   }
 
   function scheduleBlockCheck(): void {

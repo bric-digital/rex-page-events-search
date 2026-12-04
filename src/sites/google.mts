@@ -36,6 +36,8 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     // The site line Google shows above the title: in the result's link, the div just before the div
     // that holds the cite.
     site_name: { selector: 'a:has(h3) div:has(+ div > cite) > span' },
+    // The description under the title. data-sncf="2" holds extras such as "Missing:" and ratings.
+    snippet: { selector: '[data-sncf="1"]' },
   },
   fields_for_types: ['organic'],
   flags: {

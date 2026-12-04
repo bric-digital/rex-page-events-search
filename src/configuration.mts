@@ -11,6 +11,7 @@ const SETTINGS_DEFAULTS: SearchSettings = {
   unclaimed_block_types: [],
   query_check_ms: 500,
   block_check_ms: 250,
+  geometry_step_px: 10,
 }
 
 // The module's section of the configuration, or null when it is missing or the module is off.
@@ -32,6 +33,7 @@ const SETTING_CHECKS: { [key in keyof SearchSettings]: (value: unknown) => boole
   unclaimed_block_types: isStringArray,
   query_check_ms: (value) => isNumber(value) && value > 0,
   block_check_ms: (value) => isNumber(value) && value >= 0,
+  geometry_step_px: (value) => isNumber(value) && value >= 0,
 }
 
 // Defaults first, then `sites.default`, then the site's own entry.
@@ -86,6 +88,7 @@ const SITE_DETAILS = {
   unclaimed_block_types: 'Array of strings, optional. Clicks on links in blocks of these types are not claimed. Default [].',
   query_check_ms: 'Number, optional. Milliseconds between checks for a new search in the same tab. Default 500.',
   block_check_ms: 'Number, optional. After the page changes, its blocks are checked again within this many milliseconds. Default 250.',
+  geometry_step_px: 'Number, optional. A block whose box moves or changes size by at least this many pixels is recorded again as resized. Default 10.',
 }
 
 const FIELD_DETAILS = {

@@ -123,6 +123,7 @@ The browser part reads the configuration when a page loads, so a change reaches 
 | `sites.<site>.unclaimed_block_types` | `[]` | Block types whose clicks are recorded but not claimed (see Claims). |
 | `sites.<site>.query_check_ms` | `500` | Milliseconds between checks for a new search in the same tab. |
 | `sites.<site>.block_check_ms` | `250` | After the page changes, its blocks are checked again within this many milliseconds. |
+| `sites.<site>.geometry_step_px` | `10` | A block whose box moves or changes size by at least this many pixels is recorded again, with `change: resized`. |
 
 `<site>` is `default` or a site's identifier. `config.sample.json` lists every setting with its default.
 

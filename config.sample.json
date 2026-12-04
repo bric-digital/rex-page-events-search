@@ -10,7 +10,8 @@
         "compensate_sticky_header": true,
         "unclaimed_block_types": [],
         "query_check_ms": 500,
-        "block_check_ms": 250
+        "block_check_ms": 250,
+        "geometry_step_px": 10
       },
       "google": {
         "visibility_step": 0.02,
@@ -20,6 +21,7 @@
         "unclaimed_block_types": [],
         "query_check_ms": 500,
         "block_check_ms": 250,
+        "geometry_step_px": 10,
         "host": "www.google.com",
         "path": "/search",
         "query_parameter": "q",

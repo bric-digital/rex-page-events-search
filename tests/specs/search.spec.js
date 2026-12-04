@@ -498,3 +498,35 @@ test('a hidden block has no distance and no size', async ({ context, extensionId
   await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(5)
   expect((await currentBlocks(serviceWorker))[0]).toMatchObject({ top_px: null, height_px: 0, width_px: 0 })
 })
+
+async function insertAboveResults(page, heightPx) {
+  await page.evaluate((height) => {
+    const spacer = document.createElement('div')
+    spacer.style.height = `${height}px`
+    document.getElementById('rcnt').before(spacer)
+  }, heightPx)
+}
+
+test('content inserted above the results records each block once as resized', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await insertAboveResults(page, 200)
+  const resizedFirst = async () => (await searchEvents(serviceWorker, 'block')).filter((event) => event.block_id === 'b1' && event.change === 'resized')
+
+  await expect.poll(async () => (await resizedFirst()).map((event) => event.top_px)).toContain(200)
+  await page.waitForTimeout(1000)
+  expect(await resizedFirst()).toHaveLength(1)
+})
+
+test('a shift smaller than geometry_step_px records nothing', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await insertAboveResults(page, 5)
+  await page.waitForTimeout(1000)
+  expect((await searchEvents(serviceWorker, 'block')).some((event) => event.change === 'resized')).toBe(false)
+})
+

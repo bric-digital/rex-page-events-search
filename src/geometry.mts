@@ -19,3 +19,22 @@ export function measureBlock(element: Element): BlockGeometry {
     width_px: Math.round(box.width),
   }
 }
+
+// True when the top or a size differs by at least stepPx, or the block gained or lost its box.
+export function geometryChanged(before: BlockGeometry, after: BlockGeometry, stepPx: number): boolean {
+  if (before.top_px === null || after.top_px === null) {
+    if (before.top_px !== after.top_px) {
+      return true
+    }
+  } else if (differsBy(before.top_px, after.top_px, stepPx)) {
+    return true
+  }
+
+  return differsBy(before.height_px, after.height_px, stepPx) || differsBy(before.width_px, after.width_px, stepPx)
+}
+
+function differsBy(before: number, after: number, stepPx: number): boolean {
+  const difference = Math.abs(after - before)
+
+  return difference > 0 && difference >= stepPx
+}

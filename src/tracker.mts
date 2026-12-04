@@ -1,7 +1,7 @@
 import { type FoundBlock } from './blocks.mjs'
 import { claimLinkClick } from './claims.mjs'
 import { type BlockClick, watchClicks } from './clicks.mjs'
-import { type BlockGeometry, measureBlock } from './geometry.mjs'
+import { type BlockGeometry, geometryChanged, measureBlock } from './geometry.mjs'
 import { type SearchSite } from './search-site.mjs'
 import { type BlockRulesSource, type SearchSettings } from './types.mjs'
 import { measureStickyHeader } from './header.mjs'
@@ -224,16 +224,28 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       return
     }
 
+    const geometry = measureBlock(found.element)
     const retyped = existing.type !== found.type
     const moved = existing.position !== position || existing.typePosition !== typePosition
     const fieldsChanged = JSON.stringify(existing.fields) !== JSON.stringify(found.fields)
 
     if (retyped === false && moved === false && fieldsChanged === false) {
+      recordIfResized(existing, geometry)
+
       return
     }
 
-    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, blockRules, geometry: measureBlock(found.element) })
+    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, blockRules, geometry })
     record(EVENTS.block, { ...blockPayload(existing), change: retyped ? 'retyped' : 'moved' })
+  }
+
+  function recordIfResized(block: TrackedBlock, geometry: BlockGeometry): void {
+    if (geometryChanged(block.geometry, geometry, settings.geometry_step_px) === false) {
+      return
+    }
+
+    block.geometry = geometry
+    record(EVENTS.block, { ...blockPayload(block), change: 'resized' })
   }
 
   function blockPayload(block: TrackedBlock): Record<string, unknown> {

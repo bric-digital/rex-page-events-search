@@ -1,12 +1,16 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { test, expect, openTestHome, openSearch, readFixture, recordedEvents, searchEvents, clearRecordedEvents } from './fixtures.js'
 
-const SLUGS = [
-  ['gyms-near-me', 'gyms near me'], ['pizza-delivery', 'pizza delivery'], ['best-hotels-in-chicago', 'best hotels in chicago'],
-  ['buy-running-shoes', 'buy running shoes'], ['how-do-vaccines-work', 'how do vaccines work'], ['how-to-tie-a-tie', 'how to tie a tie'],
-  ['weather-tomorrow', 'weather tomorrow'], ['youtube', 'youtube'], ['election-news', 'election news'],
-  ['best-hotels-in-chicago-sponsored', 'best hotels in chicago'], ['best-pizzas-in-london', 'best pizzas in london'],
-]
+const EXPECTED_SUFFIX = '.expected.json'
+
+// Every saved page with an expected block list, searched for the words in its file name.
+async function savedPages() {
+  const files = await readdir(new URL('../fixtures/', import.meta.url))
+
+  return files
+    .filter((file) => file.endsWith(EXPECTED_SUFFIX))
+    .map((file) => file.slice(0, -EXPECTED_SUFFIX.length))
+}
 
 // Latest known state of each block in the most recent page view: found, then any moved, retyped or removed.
 async function currentBlocks(serviceWorker) {
@@ -35,19 +39,38 @@ const SYNTHETIC = (extraTop = '') => `<!doctype html><style>h2, h3 { margin: 0 }
   </div></div></div></body>`
 
 test('configured typing reproduces the expected block list on every fixture', async ({ context, extensionId, serviceWorker }) => {
-  test.setTimeout(120000)
+  test.setTimeout(240000)
   await openTestHome(context, extensionId)
 
-  for (const [slug, query] of SLUGS) {
+  for (const slug of await savedPages()) {
     await clearRecordedEvents(serviceWorker)
-    const expected = JSON.parse(await readFixture(`${slug}.expected.json`))
-    const page = await openSearch(context, await readFixture(`${slug}.html`), query)
+    const expected = JSON.parse(await readFixture(`${slug}${EXPECTED_SUFFIX}`))
+    const page = await openSearch(context, await readFixture(`${slug}.html`), slug.replaceAll('-', ' '))
 
     await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { message: slug, timeout: 10000 }).toBe(expected.length)
     const blocks = await currentBlocks(serviceWorker)
     expect(blocks.map((block) => [block.type, block.column, block.contains_ads]), slug).toEqual(expected)
+    expect(blocks.map((block) => block.position), slug).toEqual(expected.map((_, index) => index + 1))
     await page.close()
   }
+})
+
+test('a result placed by rex-local-search is typed treated_result at its place in the page', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, await readFixture('coffee-near-me.html'), 'coffee near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(11)
+  await page.evaluate(() => {
+    const firstOrganic = document.querySelector('.rex-serp-block-main:has(a h3):has(cite)')
+    const card = firstOrganic.cloneNode(true)
+
+    card.classList.add('rex-local-search-collapsed')
+    firstOrganic.before(card)
+  })
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).map((block) => [block.position, block.type]).slice(0, 4), { timeout: 5000 }).toEqual([
+    [1, 'local_pack'], [2, 'ai_overview'], [3, 'treated_result'], [4, 'organic'],
+  ])
 })
 
 test('an AI Overview is typed by any of its headings, and one inside People also ask stays part of that block', async ({ context, extensionId, serviceWorker }) => {

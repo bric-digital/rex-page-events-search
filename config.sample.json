@@ -48,6 +48,10 @@
         },
         "block_types": [
           {
+            "name": "treated_result",
+            "is": ".rex-local-search-collapsed"
+          },
+          {
             "name": "local_pack",
             "has": "a[href*=\"udm=local\"]"
           },
@@ -106,6 +110,18 @@
             "has": "[data-text-ad], [data-travel-ad]"
           },
           {
+            "name": "top_sights",
+            "first_heading": ":trimmedTextEquals(\"(Top sights|Top experiences|Things to do)( in .*)?\")"
+          },
+          {
+            "name": "directions",
+            "has": "div[aria-label^=\"Directions\"]"
+          },
+          {
+            "name": "business_panel",
+            "has": "a[href^=\"/maps/place/\"], a[aria-label$=\" reviews\"]"
+          },
+          {
             "name": "organic",
             "has_all": [
               "a h3",
@@ -138,7 +154,7 @@
         },
         "flags": {
           "contains_ads": {
-            "selector": "[data-is-ad], [data-text-ad], [data-travel-ad]"
+            "selector": "[data-is-ad], [data-text-ad], [data-travel-ad], [role=\"region\"][aria-label=\"Ads\"], a[href^=\"/aclk\"]"
           }
         },
         "block_labels": {

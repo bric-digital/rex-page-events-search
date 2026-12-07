@@ -12,6 +12,7 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     { name: 'right', class_name: 'rex-serp-block-right', column: 'right' },
   ],
   types: [
+    { name: 'treated_result', is: '.rex-local-search-collapsed' },
     { name: 'local_pack', has: 'a[href*="udm=local"]' },
     { name: 'hotel_pack', has: 'a[href^="/travel/search"]' },
     { name: 'people_also_ask', first_heading: ':trimmedTextEquals("People also ask")' },
@@ -26,6 +27,9 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     { name: 'things_to_know', first_heading: ':trimmedTextEquals("Things to know")' },
     { name: 'people_also_search_for', first_heading: ':trimmedTextEquals("People also search for")' },
     { name: 'ad', has: '[data-text-ad], [data-travel-ad]' },
+    { name: 'top_sights', first_heading: ':trimmedTextEquals("(Top sights|Top experiences|Things to do)( in .*)?")' },
+    { name: 'directions', has: 'div[aria-label^="Directions"]' },
+    { name: 'business_panel', has: 'a[href^="/maps/place/"], a[aria-label$=" reviews"]' },
     { name: 'organic', has_all: ['a h3', 'cite'] },
   ],
   fields: {
@@ -41,7 +45,7 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
   },
   fields_for_types: ['organic'],
   flags: {
-    contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad]',
+    contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], a[href^="/aclk"]',
   },
   heading_selector: 'h1, h2, h3, [role="heading"]',
 }

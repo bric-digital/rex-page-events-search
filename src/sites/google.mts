@@ -45,7 +45,7 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
   },
   fields_for_types: ['organic'],
   flags: {
-    contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], a[href*="/aclk?"]',
+    contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], a[href*="/aclk?"], [data-rex-local-search-contains-ads="true"]',
   },
   heading_selector: 'h1, h2, h3, [role="heading"]',
 }

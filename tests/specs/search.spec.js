@@ -73,6 +73,30 @@ test('a result placed by rex-local-search is typed treated_result at its place i
   ])
 })
 
+test('a result rex-local-search marks as replacing an element with ads is flagged as holding ads', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, await readFixture('coffee-near-me.html'), 'coffee near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(11)
+  await page.evaluate(() => {
+    const organicResults = document.querySelectorAll('.rex-serp-block-main:has(a h3):has(cite)')
+
+    for (const [index, organicResult] of [organicResults[0], organicResults[1]].entries()) {
+      const card = organicResult.cloneNode(true)
+
+      card.classList.add('rex-local-search-collapsed')
+
+      if (index === 0) {
+        card.setAttribute('data-rex-local-search-contains-ads', 'true')
+      }
+
+      organicResult.before(card)
+    }
+  })
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).filter((block) => block.type === 'treated_result').map((block) => block.contains_ads), { timeout: 5000 }).toEqual([true, false])
+})
+
 test('an AI Overview is typed by any of its headings, and one inside People also ask stays part of that block', async ({ context, extensionId, serviceWorker }) => {
   await openTestHome(context, extensionId)
   const heading = (text) => `<div role="heading">${text}</div>`

@@ -73,6 +73,26 @@ test('a result placed by rex-local-search is typed treated_result at its place i
   ])
 })
 
+test('a block that holds a result placed by rex-local-search, as after a reorder, is typed treated_result', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, await readFixture('coffee-near-me.html'), 'coffee near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(11)
+  await page.evaluate(() => {
+    const firstOrganic = document.querySelector('.rex-serp-block-main:has(a h3):has(cite)')
+    const card = document.createElement('div')
+
+    card.classList.add('rex-local-search-collapsed')
+    card.setAttribute('data-rex-local-search-contains-ads', 'true')
+    card.innerHTML = '<a href="/search?q=coffee&udm=local"><h3>BEST RESULTS for COFFEE NEAR ME</h3></a>'
+    firstOrganic.replaceChildren(card)
+  })
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).map((block) => [block.position, block.type, block.contains_ads]).slice(0, 3), { timeout: 5000 }).toEqual([
+    [1, 'local_pack', false], [2, 'ai_overview', false], [3, 'treated_result', true],
+  ])
+})
+
 test('a result rex-local-search marks as replacing an element with ads is flagged as holding ads', async ({ context, extensionId, serviceWorker }) => {
   await openTestHome(context, extensionId)
   const page = await openSearch(context, await readFixture('coffee-near-me.html'), 'coffee near me')

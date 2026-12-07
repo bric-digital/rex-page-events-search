@@ -49,7 +49,8 @@
         "block_types": [
           {
             "name": "treated_result",
-            "is": ".rex-local-search-collapsed"
+            "is": ".rex-local-search-collapsed",
+            "has": ".rex-local-search-collapsed"
           },
           {
             "name": "local_pack",

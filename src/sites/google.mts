@@ -12,7 +12,7 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     { name: 'right', class_name: 'rex-serp-block-right', column: 'right' },
   ],
   types: [
-    { name: 'treated_result', is: '.rex-local-search-collapsed' },
+    { name: 'treated_result', is: '.rex-local-search-collapsed', has: '.rex-local-search-collapsed' },
     { name: 'local_pack', has: 'a[href*="udm=local"]' },
     { name: 'hotel_pack', has: 'a[href^="/travel/search"]' },
     { name: 'people_also_ask', first_heading: ':trimmedTextEquals("People also ask")' },

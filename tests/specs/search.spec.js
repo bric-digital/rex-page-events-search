@@ -91,19 +91,28 @@ test('an AI Overview is typed by any of its headings, and one inside People also
   ])
 })
 
-test('an organic result titled like a top sights heading stays organic, with its fields', async ({ context, extensionId, serviceWorker }) => {
+// An organic result with extra content after its link and cite.
+const organicWith = (title, extra) => `<div data-rpos="1"><a href="/goto?${encodeURIComponent(title)}"><h3>${title}</h3></a><cite>https://${title.toLowerCase()}.example › page</cite>${extra}</div>`
+
+test('an organic result titled like a top sights heading, or holding a place\'s links, stays organic, with its fields', async ({ context, extensionId, serviceWorker }) => {
   await openTestHome(context, extensionId)
   const html = `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso">
     ${organic('Things to do in Chicago')}${organic('Top sights in Paris')}${organic('Top experiences')}
+    ${organicWith('Rated cafe', '<span>4.5</span><a href="/search?q=rated+cafe+reviews" aria-label="1,234 reviews">(1,234)</a>')}
+    ${organicWith('Mapped cafe', '<a href="/maps/place/mapped+cafe">Mapped cafe on the map</a>')}
+    ${organicWith('Routed cafe', '<div aria-label="Directions to Routed cafe">Get there</div>')}
     </div></div></div></body>`
 
   await openSearch(context, html, 'things to do')
 
-  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(3)
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(6)
   expect((await currentBlocks(serviceWorker)).map((block) => [block.type, block.title, block.link, block.citation])).toEqual([
     ['organic', 'Things to do in Chicago', `/goto?${encodeURIComponent('Things to do in Chicago')}`, 'https://things to do in chicago.example › page'],
     ['organic', 'Top sights in Paris', `/goto?${encodeURIComponent('Top sights in Paris')}`, 'https://top sights in paris.example › page'],
     ['organic', 'Top experiences', `/goto?${encodeURIComponent('Top experiences')}`, 'https://top experiences.example › page'],
+    ['organic', 'Rated cafe', `/goto?${encodeURIComponent('Rated cafe')}`, 'https://rated cafe.example › page'],
+    ['organic', 'Mapped cafe', `/goto?${encodeURIComponent('Mapped cafe')}`, 'https://mapped cafe.example › page'],
+    ['organic', 'Routed cafe', `/goto?${encodeURIComponent('Routed cafe')}`, 'https://routed cafe.example › page'],
   ])
 })
 

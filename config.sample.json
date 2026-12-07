@@ -110,19 +110,19 @@
             "has": "[data-text-ad], [data-travel-ad]"
           },
           {
+            "name": "organic",
+            "has_all": [
+              "a h3",
+              "cite"
+            ]
+          },
+          {
             "name": "directions",
             "has": "div[aria-label^=\"Directions\"]"
           },
           {
             "name": "business_panel",
             "has": "a[href^=\"/maps/place/\"], a[aria-label$=\" reviews\"]"
-          },
-          {
-            "name": "organic",
-            "has_all": [
-              "a h3",
-              "cite"
-            ]
           },
           {
             "name": "top_sights",

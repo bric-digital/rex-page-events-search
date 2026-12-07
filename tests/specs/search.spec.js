@@ -349,6 +349,23 @@ test('a local pack holding a sponsored listing is typed local_pack, with its ads
   ])
 })
 
+// A result whose only ad marker is an absolute ad-click link.
+const ABSOLUTE_AD_CLICK = `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso">
+  <div data-rpos="1"><a href="https://www.google.com/aclk?sa=l&amp;ai=example"><h3>Gym offer</h3></a><cite>https://offer.example</cite></div>
+  ${organic('Alpha')}</div></div></div></body>`
+
+test('a block with an absolute ad-click link is flagged as holding ads', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, ABSOLUTE_AD_CLICK, 'gyms near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(2)
+  const blocks = await currentBlocks(serviceWorker)
+  expect(blocks.map((block) => [block.type, block.contains_ads])).toEqual([
+    ['organic', true],
+    ['organic', false],
+  ])
+})
+
 test('the test bundle holds one copy of rex-core', async () => {
   const bundle = await readFile(new URL('../extension/js/browser/bundle.js', import.meta.url), 'utf8')
 

@@ -154,7 +154,7 @@
         },
         "flags": {
           "contains_ads": {
-            "selector": "[data-is-ad], [data-text-ad], [data-travel-ad], [role=\"region\"][aria-label=\"Ads\"], a[href^=\"/aclk\"]"
+            "selector": "[data-is-ad], [data-text-ad], [data-travel-ad], [role=\"region\"][aria-label=\"Ads\"], a[href*=\"/aclk?\"]"
           }
         },
         "block_labels": {

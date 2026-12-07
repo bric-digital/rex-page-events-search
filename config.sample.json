@@ -110,10 +110,6 @@
             "has": "[data-text-ad], [data-travel-ad]"
           },
           {
-            "name": "top_sights",
-            "first_heading": ":trimmedTextEquals(\"(Top sights|Top experiences|Things to do)( in .*)?\")"
-          },
-          {
             "name": "directions",
             "has": "div[aria-label^=\"Directions\"]"
           },
@@ -127,6 +123,10 @@
               "a h3",
               "cite"
             ]
+          },
+          {
+            "name": "top_sights",
+            "first_heading": ":trimmedTextEquals(\"(Top sights|Top experiences|Things to do)( in .*)?\")"
           }
         ],
         "fields": {

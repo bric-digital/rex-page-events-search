@@ -91,6 +91,22 @@ test('an AI Overview is typed by any of its headings, and one inside People also
   ])
 })
 
+test('an organic result titled like a top sights heading stays organic, with its fields', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const html = `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso">
+    ${organic('Things to do in Chicago')}${organic('Top sights in Paris')}${organic('Top experiences')}
+    </div></div></div></body>`
+
+  await openSearch(context, html, 'things to do')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(3)
+  expect((await currentBlocks(serviceWorker)).map((block) => [block.type, block.title, block.link, block.citation])).toEqual([
+    ['organic', 'Things to do in Chicago', `/goto?${encodeURIComponent('Things to do in Chicago')}`, 'https://things to do in chicago.example › page'],
+    ['organic', 'Top sights in Paris', `/goto?${encodeURIComponent('Top sights in Paris')}`, 'https://top sights in paris.example › page'],
+    ['organic', 'Top experiences', `/goto?${encodeURIComponent('Top experiences')}`, 'https://top experiences.example › page'],
+  ])
+})
+
 test('organic blocks carry the Search Mirror fields; others carry none', async ({ context, extensionId, serviceWorker }) => {
   await openTestHome(context, extensionId)
   await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')

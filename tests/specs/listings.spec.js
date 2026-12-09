@@ -75,3 +75,34 @@ test('a change in a pack\'s listings records a moved block with the new list', a
 
   expect(new Set(packs.map((block) => block.block_id)).size).toBe(1)
 })
+
+test('a hotel pack records each hotel\'s name', async ({ context, extensionId, serviceWorker }) => {
+  await expectPageListings(context, extensionId, serviceWorker, 'hotels-in-new-york')
+})
+
+test('a hotel row with no text is not a listing', async ({ context, extensionId, serviceWorker }) => {
+  const hotel = (index, name) => `<a data-lat="40.7" data-lng="-73.9" data-index="${index}" href="/travel/search?q=${name}"><div><div>${name}</div><span>$120</span></div></a>`
+  const pin = (index) => `<a data-lat="40.7" data-lng="-73.9" data-index="${index}" href="/travel/search?q=pin"></a>`
+  const html = `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso"><div><h2>Hotels</h2>${pin(0)}${pin(1)}${hotel(0, 'Alpha Inn')}${hotel(1, 'Beta Hotel')}<a href="/travel/search?q=hotels">See more</a></div></div></div></div></body>`
+
+  await openTestHome(context, extensionId)
+  await openSearch(context, html, 'hotels')
+
+  await expect.poll(async () => (await foundBlocks(serviceWorker)).find((block) => block.type === 'hotel_pack')?.listings, { timeout: 15000 })
+    .toEqual([{ position: 1, name: 'Alpha Inn', sponsored: false }, { position: 2, name: 'Beta Hotel', sponsored: false }])
+})
+
+test('a single-place panel records one listing', async ({ context, extensionId, serviceWorker }) => {
+  await expectPageListings(context, extensionId, serviceWorker, 'seaworld-san-diego')
+  await clearRecordedEvents(serviceWorker)
+  await expectPageListings(context, extensionId, serviceWorker, 'joes-pizza-nyc-times-square')
+})
+
+test('a right-column panel that is not a place records an empty list', async ({ context, extensionId, serviceWorker }) => {
+  const html = '<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso"><div data-rpos="1"><a href="/goto?a"><h3>Alpha</h3></a><cite>https://alpha.example</cite></div></div></div><div id="rhs"><div data-attrid="title">Ada Lovelace</div><a href="/search?q=ada">More about Ada Lovelace</a></div></div></body>'
+
+  await openTestHome(context, extensionId)
+  await openSearch(context, html, 'ada lovelace')
+
+  await expect.poll(async () => (await foundBlocks(serviceWorker)).find((block) => block.type === 'knowledge_panel')?.listings, { timeout: 15000 }).toEqual([])
+})

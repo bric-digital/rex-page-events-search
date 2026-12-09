@@ -251,6 +251,10 @@ Clicking a local pack listing opens a panel. Other blocks can open the same pane
 
 A click inside the labeled panel is recorded as a click in the block last clicked in this page view, which is the block that opened it. When that block is a local pack, the click carries the `item_position` of the listing last clicked in it. A click in the panel before any block was clicked, for example when the panel was opened from the keyboard, is recorded as a click in the local pack with no `item_position`. Without the rule in the configuration, a panel click is `type: none`.
 
+## The page view on the page
+
+Other modules in the same page can link their own records to the current page view without importing this one. While a page view lasts, the results page's `<html>` element has the attribute `data-rex-search-page-view-id`, whose value is the view's `page_view_id`. The attribute is removed when the view ends. Each time a view starts, after the attribute is set, the module dispatches a `rex-search-page-view` event on `document`, with `detail` `{ page_view_id, start_reason }`. A module that records once per page load reads the attribute; one that also follows later views in the same document, such as a return through the back and forward cache, listens for the event.
+
 ## Claims
 
 The module tells rex-page-events which clicks are search results. A click is claimed when it is on a link, as defined above, inside a block, or inside the local pack panel. The claim carries no destination: the record's `click_id` and `claimed: true` on the `click` record say it was a result, and the page the browser loaded is what link following records.

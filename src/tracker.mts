@@ -18,6 +18,9 @@ export const EVENTS = {
   click: 'page-events-search-click',
 } as const
 
+export const PAGE_VIEW_ID_ATTRIBUTE = 'data-rex-search-page-view-id'
+export const PAGE_VIEW_EVENT = 'rex-search-page-view'
+
 export type SendEvent = (name: string, payload: Record<string, unknown>) => Promise<void>
 
 type StartReason = 'load' | 'query_change' | 'bfcache_restore'
@@ -118,14 +121,22 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       window_focused: doc.hasFocus(),
       page_language: doc.documentElement.getAttribute('lang'),
     })
+    announcePageView(view.pageViewId, startReason)
     updateHeader(true)
     refreshBlocks()
+  }
+
+  function announcePageView(pageViewId: string, startReason: StartReason): void {
+    doc.documentElement.setAttribute(PAGE_VIEW_ID_ATTRIBUTE, pageViewId)
+    doc.dispatchEvent(new CustomEvent(PAGE_VIEW_EVENT, { detail: { page_view_id: pageViewId, start_reason: startReason } }))
   }
 
   function endPageView(retireBlocks: boolean): void {
     if (view === null) {
       return
     }
+
+    doc.documentElement.removeAttribute(PAGE_VIEW_ID_ATTRIBUTE)
 
     flushExposure()
 

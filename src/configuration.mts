@@ -129,7 +129,7 @@ const RULE_DETAILS = {
     snippet: FIELD_DETAILS,
   },
   flags: {
-    contains_ads: { selector: 'String, optional. A CSS selector; the flag is true when an element inside the block matches it.' },
+    contains_ads: { selector: 'String, optional. A CSS selector; the flag is true when the block, or an element inside it, matches it.' },
   },
   block_labels: {
     top: LABEL_DETAILS,

@@ -1,12 +1,16 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { test, expect, openTestHome, openSearch, readFixture, recordedEvents, searchEvents, clearRecordedEvents } from './fixtures.js'
 
-const SLUGS = [
-  ['gyms-near-me', 'gyms near me'], ['pizza-delivery', 'pizza delivery'], ['best-hotels-in-chicago', 'best hotels in chicago'],
-  ['buy-running-shoes', 'buy running shoes'], ['how-do-vaccines-work', 'how do vaccines work'], ['how-to-tie-a-tie', 'how to tie a tie'],
-  ['weather-tomorrow', 'weather tomorrow'], ['youtube', 'youtube'], ['election-news', 'election news'],
-  ['best-hotels-in-chicago-sponsored', 'best hotels in chicago'], ['best-pizzas-in-london', 'best pizzas in london'],
-]
+const EXPECTED_SUFFIX = '.expected.json'
+
+// Every saved page with an expected block list, searched for the words in its file name.
+async function savedPages() {
+  const files = await readdir(new URL('../fixtures/', import.meta.url))
+
+  return files
+    .filter((file) => file.endsWith(EXPECTED_SUFFIX))
+    .map((file) => file.slice(0, -EXPECTED_SUFFIX.length))
+}
 
 // Latest known state of each block in the most recent page view: found, then any moved, retyped or removed.
 async function currentBlocks(serviceWorker) {
@@ -35,19 +39,82 @@ const SYNTHETIC = (extraTop = '') => `<!doctype html><style>h2, h3 { margin: 0 }
   </div></div></div></body>`
 
 test('configured typing reproduces the expected block list on every fixture', async ({ context, extensionId, serviceWorker }) => {
-  test.setTimeout(120000)
+  test.setTimeout(240000)
   await openTestHome(context, extensionId)
 
-  for (const [slug, query] of SLUGS) {
+  for (const slug of await savedPages()) {
     await clearRecordedEvents(serviceWorker)
-    const expected = JSON.parse(await readFixture(`${slug}.expected.json`))
-    const page = await openSearch(context, await readFixture(`${slug}.html`), query)
+    const expected = JSON.parse(await readFixture(`${slug}${EXPECTED_SUFFIX}`))
+    const page = await openSearch(context, await readFixture(`${slug}.html`), slug.replaceAll('-', ' '))
 
     await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { message: slug, timeout: 10000 }).toBe(expected.length)
     const blocks = await currentBlocks(serviceWorker)
     expect(blocks.map((block) => [block.type, block.column, block.contains_ads]), slug).toEqual(expected)
+    expect(blocks.map((block) => block.position), slug).toEqual(expected.map((_, index) => index + 1))
     await page.close()
   }
+})
+
+test('a result placed by rex-local-search is typed treated_result at its place in the page', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, await readFixture('coffee-near-me.html'), 'coffee near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(11)
+  await page.evaluate(() => {
+    const firstOrganic = document.querySelector('.rex-serp-block-main:has(a h3):has(cite)')
+    const card = firstOrganic.cloneNode(true)
+
+    card.classList.add('rex-local-search-collapsed')
+    firstOrganic.before(card)
+  })
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).map((block) => [block.position, block.type]).slice(0, 4), { timeout: 5000 }).toEqual([
+    [1, 'local_pack'], [2, 'ai_overview'], [3, 'treated_result'], [4, 'organic'],
+  ])
+})
+
+test('a block that holds a result placed by rex-local-search, as after a reorder, is typed treated_result', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, await readFixture('coffee-near-me.html'), 'coffee near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(11)
+  await page.evaluate(() => {
+    const firstOrganic = document.querySelector('.rex-serp-block-main:has(a h3):has(cite)')
+    const card = document.createElement('div')
+
+    card.classList.add('rex-local-search-collapsed')
+    card.setAttribute('data-rex-local-search-contains-ads', 'true')
+    card.innerHTML = '<a href="/search?q=coffee&udm=local"><h3>BEST RESULTS for COFFEE NEAR ME</h3></a>'
+    firstOrganic.replaceChildren(card)
+  })
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).map((block) => [block.position, block.type, block.contains_ads]).slice(0, 3), { timeout: 5000 }).toEqual([
+    [1, 'local_pack', false], [2, 'ai_overview', false], [3, 'treated_result', true],
+  ])
+})
+
+test('a result rex-local-search marks as replacing an element with ads is flagged as holding ads', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, await readFixture('coffee-near-me.html'), 'coffee near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(11)
+  await page.evaluate(() => {
+    const organicResults = document.querySelectorAll('.rex-serp-block-main:has(a h3):has(cite)')
+
+    for (const [index, organicResult] of [organicResults[0], organicResults[1]].entries()) {
+      const card = organicResult.cloneNode(true)
+
+      card.classList.add('rex-local-search-collapsed')
+
+      if (index === 0) {
+        card.setAttribute('data-rex-local-search-contains-ads', 'true')
+      }
+
+      organicResult.before(card)
+    }
+  })
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).filter((block) => block.type === 'treated_result').map((block) => block.contains_ads), { timeout: 5000 }).toEqual([true, false])
 })
 
 test('an AI Overview is typed by any of its headings, and one inside People also ask stays part of that block', async ({ context, extensionId, serviceWorker }) => {
@@ -65,6 +132,31 @@ test('an AI Overview is typed by any of its headings, and one inside People also
   await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(3)
   expect((await currentBlocks(serviceWorker)).map((block) => [block.type, block.column])).toEqual([
     ['ai_overview', 'top'], ['people_also_ask', 'main'], ['organic', 'main'],
+  ])
+})
+
+// An organic result with extra content after its link and cite.
+const organicWith = (title, extra) => `<div data-rpos="1"><a href="/goto?${encodeURIComponent(title)}"><h3>${title}</h3></a><cite>https://${title.toLowerCase()}.example › page</cite>${extra}</div>`
+
+test('an organic result titled like a top sights heading, or holding a place\'s links, stays organic, with its fields', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const html = `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso">
+    ${organic('Things to do in Chicago')}${organic('Top sights in Paris')}${organic('Top experiences')}
+    ${organicWith('Rated cafe', '<span>4.5</span><a href="/search?q=rated+cafe+reviews" aria-label="1,234 reviews">(1,234)</a>')}
+    ${organicWith('Mapped cafe', '<a href="/maps/place/mapped+cafe">Mapped cafe on the map</a>')}
+    ${organicWith('Routed cafe', '<div aria-label="Directions to Routed cafe">Get there</div>')}
+    </div></div></div></body>`
+
+  await openSearch(context, html, 'things to do')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(6)
+  expect((await currentBlocks(serviceWorker)).map((block) => [block.type, block.title, block.link, block.citation])).toEqual([
+    ['organic', 'Things to do in Chicago', `/goto?${encodeURIComponent('Things to do in Chicago')}`, 'https://things to do in chicago.example › page'],
+    ['organic', 'Top sights in Paris', `/goto?${encodeURIComponent('Top sights in Paris')}`, 'https://top sights in paris.example › page'],
+    ['organic', 'Top experiences', `/goto?${encodeURIComponent('Top experiences')}`, 'https://top experiences.example › page'],
+    ['organic', 'Rated cafe', `/goto?${encodeURIComponent('Rated cafe')}`, 'https://rated cafe.example › page'],
+    ['organic', 'Mapped cafe', `/goto?${encodeURIComponent('Mapped cafe')}`, 'https://mapped cafe.example › page'],
+    ['organic', 'Routed cafe', `/goto?${encodeURIComponent('Routed cafe')}`, 'https://routed cafe.example › page'],
   ])
 })
 
@@ -298,6 +390,23 @@ test('a local pack holding a sponsored listing is typed local_pack, with its ads
     ['local_pack', 'top', true],
     ['ad', 'main', true],
     ['organic', 'main', false],
+  ])
+})
+
+// A result whose only ad marker is an absolute ad-click link.
+const ABSOLUTE_AD_CLICK = `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso">
+  <div data-rpos="1"><a href="https://www.google.com/aclk?sa=l&amp;ai=example"><h3>Gym offer</h3></a><cite>https://offer.example</cite></div>
+  ${organic('Alpha')}</div></div></div></body>`
+
+test('a block with an absolute ad-click link is flagged as holding ads', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, ABSOLUTE_AD_CLICK, 'gyms near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(2)
+  const blocks = await currentBlocks(serviceWorker)
+  expect(blocks.map((block) => [block.type, block.contains_ads])).toEqual([
+    ['organic', true],
+    ['organic', false],
   ])
 })
 

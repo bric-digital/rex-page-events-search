@@ -51,7 +51,7 @@ function describe({ element, column }: Candidate, rules: BlockRules): FoundBlock
   }
 
   for (const [name, selector] of Object.entries(rules.flags)) {
-    flags[name] = element.querySelector(selector) !== null
+    flags[name] = element.matches(selector) || element.querySelector(selector) !== null
   }
 
   return { element, column, type, fields, flags }

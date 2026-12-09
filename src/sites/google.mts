@@ -26,7 +26,7 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     { name: 'direct_answer', first_heading: ':trimmedTextEquals("Weather Result")' },
     { name: 'things_to_know', first_heading: ':trimmedTextEquals("Things to know")' },
     { name: 'people_also_search_for', first_heading: ':trimmedTextEquals("People also search for")' },
-    { name: 'ad', has: '[data-text-ad], [data-travel-ad]' },
+    { name: 'ad', is: '[data-text-ad], [data-travel-ad]', has: '[data-text-ad], [data-travel-ad]' },
     { name: 'organic', has_all: ['a h3', 'cite'] },
     { name: 'directions', has: 'div[aria-label^="Directions"]' },
     { name: 'business_panel', has: 'a[href^="/maps/place/"], a[aria-label$=" reviews"]' },
@@ -48,6 +48,7 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], a[href*="/aclk?"], [data-rex-local-search-contains-ads="true"]',
   },
   heading_selector: 'h1, h2, h3, [role="heading"]',
+  result_selector: '[data-rpos]:not(#rhs *), [data-text-ad]',
 }
 
 const GOOGLE_SITE_RULES: SiteRules = {

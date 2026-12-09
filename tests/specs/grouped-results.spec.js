@@ -1,0 +1,65 @@
+import { test, expect, openTestHome, openSearch, searchEvents } from './fixtures.js'
+
+const textAd = (name) => `<div data-text-ad="1"><a data-rw="https://www.google.com/aclk?sa=L&ai=${name}" href="https://www.${name.toLowerCase()}-plumbing.example/offer"><div role="heading"><span>${name} Plumbing</span></div><span><span><div><span>${name} Co</span></div></span><span><span data-dtld="${name.toLowerCase()}-plumbing.example" role="text">https://www.${name.toLowerCase()}-plumbing.example</span></span></span></a></div>`
+const organic = (title) => `<div data-rpos="1"><a href="/goto?${title}"><h3>${title}</h3></a><cite>https://${title.toLowerCase()}.example › page</cite></div>`
+const adGroup = (...names) => `<div><h2>Sponsored results</h2>${names.map(textAd).join('')}</div>`
+const PAGE = (tads, rso) => `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="tads">${tads}</div><div id="rso">${rso}</div></div></div></body>`
+
+async function foundBlocks(serviceWorker) {
+  return (await searchEvents(serviceWorker, 'block'))
+    .filter((event) => event.change === 'found')
+    .sort((a, b) => a.position - b.position)
+}
+
+async function openBlocks(context, extensionId, serviceWorker, html, count) {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, html, 'grouped results')
+
+  await expect.poll(async () => (await foundBlocks(serviceWorker)).length, { timeout: 15000 }).toBe(count)
+
+  return page
+}
+
+async function foundTypes(serviceWorker) {
+  return (await foundBlocks(serviceWorker)).map((block) => block.type)
+}
+
+test('three grouped ads in the top ads area are three ad blocks in page order', async ({ context, extensionId, serviceWorker }) => {
+  await openBlocks(context, extensionId, serviceWorker, PAGE(adGroup('Alpha', 'Beta', 'Gamma'), organic('Delta')), 4)
+  const blocks = await foundBlocks(serviceWorker)
+
+  expect(blocks.map((block) => block.type)).toEqual(['ad', 'ad', 'ad', 'organic'])
+  expect(blocks.map((block) => block.position)).toEqual([1, 2, 3, 4])
+})
+
+test('a group of ads inside a results child is split', async ({ context, extensionId, serviceWorker }) => {
+  await openBlocks(context, extensionId, serviceWorker, PAGE('', `<div>${adGroup('Alpha', 'Beta')}</div>${organic('Delta')}`), 3)
+
+  expect(await foundTypes(serviceWorker)).toEqual(['ad', 'ad', 'organic'])
+})
+
+test('a labeled block with one ad stays one block', async ({ context, extensionId, serviceWorker }) => {
+  await openBlocks(context, extensionId, serviceWorker, PAGE(adGroup('Alpha'), organic('Delta')), 2)
+
+  expect(await foundTypes(serviceWorker)).toEqual(['ad', 'organic'])
+})
+
+test('a result nested inside a result counts once', async ({ context, extensionId, serviceWorker }) => {
+  const nested = textAd('Alpha').replace('<a ', '<div data-rpos="9"></div><a ')
+
+  await openBlocks(context, extensionId, serviceWorker, PAGE(`<div>${nested}${textAd('Beta')}</div>`, ''), 2)
+
+  expect(await foundTypes(serviceWorker)).toEqual(['ad', 'ad'])
+})
+
+test('a click on the second grouped ad records that ad\'s block', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openBlocks(context, extensionId, serviceWorker, PAGE(adGroup('Alpha', 'Beta', 'Gamma'), ''), 3)
+  const second = (await foundBlocks(serviceWorker))[1]
+
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.getByText('Beta Plumbing').click()
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'click')).length).toBe(1)
+  const [click] = await searchEvents(serviceWorker, 'click')
+
+  expect([click.type, click.position, click.block_id]).toEqual(['ad', 2, second.block_id])
+})

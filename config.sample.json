@@ -108,6 +108,7 @@
           },
           {
             "name": "ad",
+            "is": "[data-text-ad], [data-travel-ad]",
             "has": "[data-text-ad], [data-travel-ad]"
           },
           {

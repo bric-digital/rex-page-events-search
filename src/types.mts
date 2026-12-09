@@ -95,6 +95,7 @@ export interface BlockRules {
   fields_for_types: string[],
   flags: Record<string, string>,
   heading_selector: string,
+  result_selector?: string,
 }
 
 // The parts of a site that configuration can override.

@@ -26,7 +26,7 @@ export function findBlocks(doc: Document, rules: BlockRules): FoundBlock[] {
     }
   }
 
-  return outermost(candidates)
+  return splitGroups(outermost(candidates), rules.result_selector)
     .filter(({ element }) => hasContent(element))
     .map((candidate) => describe(candidate, rules))
 }
@@ -38,6 +38,28 @@ function outermost(candidates: Candidate[]): Candidate[] {
 
     return insideAnother === false
   })
+}
+
+function splitGroups(candidates: Candidate[], resultSelector: string | undefined): Candidate[] {
+  if (resultSelector === undefined) {
+    return candidates
+  }
+
+  return candidates.flatMap((candidate) => {
+    const results = outermostResults(candidate.element, resultSelector)
+
+    if (results.length < 2) {
+      return [candidate]
+    }
+
+    return results.map((element) => ({ element, column: candidate.column }))
+  })
+}
+
+function outermostResults(block: Element, resultSelector: string): Element[] {
+  const matches = Array.from(block.querySelectorAll(resultSelector))
+
+  return matches.filter((element) => matches.some((other) => other !== element && other.contains(element)) === false)
 }
 
 function describe({ element, column }: Candidate, rules: BlockRules): FoundBlock {

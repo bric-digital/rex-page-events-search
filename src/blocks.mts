@@ -46,6 +46,10 @@ function splitGroups(candidates: Candidate[], resultSelector: string | undefined
   }
 
   return candidates.flatMap((candidate) => {
+    if (candidate.element.matches(resultSelector)) {
+      return [candidate]
+    }
+
     const results = outermostResults(candidate.element, resultSelector)
 
     if (results.length < 2) {

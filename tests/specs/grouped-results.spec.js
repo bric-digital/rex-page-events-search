@@ -110,3 +110,25 @@ test('content beside grouped results that holds a link stays a block, and a head
 
   expect(await foundTypes(serviceWorker)).toEqual(['local_pack', 'ad', 'ad'])
 })
+
+test('a labeled block that is itself a result is not split into the results inside it', async ({ context, extensionId, serviceWorker }) => {
+  const inner = (name) => `<div data-rpos="2"><a href="/goto?${name}">${name} details</a></div>`
+  const outer = `<div data-rpos="1"><a href="/goto?Alpha"><h3>Alpha</h3></a><cite>https://alpha.example › page</cite>${inner('Hours')}${inner('Menu')}</div>`
+
+  await openBlocks(context, extensionId, serviceWorker, PAGE('', `${outer}${organic('Delta')}`), 2)
+
+  expect(await foundTypes(serviceWorker)).toEqual(['organic', 'organic'])
+})
+
+test('a click beside the results of a group that grew after load records no block', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openBlocks(context, extensionId, serviceWorker, PAGE(adGroup('Alpha'), ''), 1)
+
+  await page.evaluate((html) => document.querySelector('#tads > div').insertAdjacentHTML('beforeend', html), textAd('Beta'))
+  await expect.poll(async () => (await foundBlocks(serviceWorker)).length).toBe(3)
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.getByText('Sponsored results').click()
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'click')).length).toBe(1)
+  const [click] = await searchEvents(serviceWorker, 'click')
+
+  expect(click.type).toBe('none')
+})

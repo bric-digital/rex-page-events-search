@@ -131,6 +131,11 @@
             "first_heading": ":trimmedTextEquals(\"(Top sights|Top experiences|Things to do)( in .*)?\")"
           }
         ],
+        "result_selector": "[data-rpos]:not(#rhs *), [data-text-ad]",
+        "fields_for_types": [
+          "organic",
+          "ad"
+        ],
         "fields": {
           "link": {
             "selector": "a:has(h3), a:has([role=\"heading\"])",

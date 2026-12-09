@@ -432,3 +432,43 @@ test('without the override the translated button records other (control)', async
 
   expect([click.type, click.link_role]).toEqual(['local_pack', 'other'])
 })
+
+const unit = (title) => `<div data-unit="1"><a href="/goto?${title}"><h3>${title}</h3></a><cite>https://${title.toLowerCase()}.example › page</cite></div>`
+const UNIT_GROUP = RESULTS(`<div>${unit('Alpha')}${unit('Beta')}</div>`)
+const singleAd = '<div data-text-ad="1"><a href="https://www.alpha-plumbing.example/"><div role="heading"><span>Alpha Plumbing</span></div><span><span><div><span>Alpha Co</span></div></span><span><span role="text">https://www.alpha-plumbing.example</span></span></span></a></div>'
+const AD_GROUP = RESULTS(`<div><h2>Sponsored results</h2>${singleAd}${singleAd.replaceAll('Alpha', 'Beta').replaceAll('alpha', 'beta')}</div>`)
+const ONE_AD = RESULTS(`<div>${singleAd}</div>`)
+
+test('a configured result_selector splits on it', async ({ context, extensionId, serviceWorker }) => {
+  const { types } = await typesWithSites(context, extensionId, serviceWorker, { google: { result_selector: '[data-unit]' } }, UNIT_GROUP, 2)
+
+  expect(types).toEqual(['organic', 'organic'])
+})
+
+test('without the result_selector override that block is one block (control)', async ({ context, extensionId, serviceWorker }) => {
+  const block = await blockWithGoogleEntry(context, extensionId, serviceWorker, {}, UNIT_GROUP)
+
+  expect(block.type).toBe('organic')
+})
+
+test('an unusable result_selector keeps the default and logs a warning', async ({ context, extensionId, serviceWorker }) => {
+  const warnings = watchWarnings(context)
+  const { types } = await typesWithSites(context, extensionId, serviceWorker, { google: { result_selector: '[' } }, AD_GROUP, 2)
+
+  expect(types).toEqual(['ad', 'ad'])
+  expect(warnings.filter((text) => text.startsWith('[rex-page-events-search] result_selector is ignored'))).toHaveLength(1)
+})
+
+test('a configured fields_for_types of organic only records ad fields as null', async ({ context, extensionId, serviceWorker }) => {
+  const block = await blockWithGoogleEntry(context, extensionId, serviceWorker, { fields_for_types: ['organic'] }, ONE_AD)
+
+  expect([block.type, block.title]).toEqual(['ad', null])
+})
+
+test('a fields_for_types that is not a list of names keeps the default and logs a warning', async ({ context, extensionId, serviceWorker }) => {
+  const warnings = watchWarnings(context)
+  const block = await blockWithGoogleEntry(context, extensionId, serviceWorker, { fields_for_types: 'ad' }, ONE_AD)
+
+  expect([block.type, block.title]).toEqual(['ad', 'Alpha Plumbing'])
+  expect(warnings.filter((text) => text.startsWith('[rex-page-events-search] fields_for_types is ignored'))).toHaveLength(1)
+})

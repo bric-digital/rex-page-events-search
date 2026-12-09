@@ -31,6 +31,8 @@ export interface REXPageEventsSearchSiteRuleOverrides {
   query_parameter?: string,
   recorded_url_parameters?: string[],
   link_texts?: Partial<LinkTexts>,
+  result_selector?: string,
+  fields_for_types?: string[],
 }
 
 export interface FieldOverride {

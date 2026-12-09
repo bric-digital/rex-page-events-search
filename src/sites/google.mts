@@ -44,6 +44,9 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     snippet: { selector: '[data-sncf="1"]' },
   },
   fields_for_types: ['organic', 'ad'],
+  listing_rules: {
+    local_pack: { item: '[data-record-click-time]', name: '[role="heading"]', sponsored: '[data-is-ad]' },
+  },
   flags: {
     contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], a[href*="/aclk?"], [data-rex-local-search-contains-ads="true"]',
   },

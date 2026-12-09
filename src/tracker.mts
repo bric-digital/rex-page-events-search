@@ -4,7 +4,7 @@ import { type BlockClick, watchClicks } from './clicks.mjs'
 import { resultDomain } from './domain.mjs'
 import { type BlockGeometry, geometryChanged, measureBlock } from './geometry.mjs'
 import { type SearchSite } from './search-site.mjs'
-import { type BlockRulesSource, type SearchSettings } from './types.mjs'
+import { type BlockRulesSource, type Listing, type SearchSettings } from './types.mjs'
 import { measureStickyHeader } from './header.mjs'
 import { currentPageState, watchPageState } from './page-state.mjs'
 import { createVisibilityObserver, type VisibilityChange } from './visibility.mjs'
@@ -33,6 +33,7 @@ interface TrackedBlock {
   typePosition: number
   fields: Record<string, string | null>
   flags: Record<string, boolean>
+  listings: Listing[] | null
   blockRules: BlockRulesSource
   geometry: BlockGeometry
   removed: boolean
@@ -230,6 +231,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
         typePosition,
         fields: found.fields,
         flags: found.flags,
+        listings: found.listings,
         blockRules,
         geometry: measureBlock(found.element),
         removed: false,
@@ -246,7 +248,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     const geometry = measureBlock(found.element)
     const retyped = existing.type !== found.type
     const moved = existing.position !== position || existing.typePosition !== typePosition
-    const fieldsChanged = JSON.stringify(existing.fields) !== JSON.stringify(found.fields)
+    const fieldsChanged = JSON.stringify(existing.fields) !== JSON.stringify(found.fields) || JSON.stringify(existing.listings) !== JSON.stringify(found.listings)
 
     if (retyped === false && moved === false && fieldsChanged === false) {
       recordIfResized(existing, geometry)
@@ -254,7 +256,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       return
     }
 
-    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, blockRules, geometry })
+    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, listings: found.listings, blockRules, geometry })
     record(EVENTS.block, { ...blockPayload(existing), change: retyped ? 'retyped' : 'moved' })
   }
 
@@ -279,6 +281,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       ...block.fields,
       domain: resultDomain(block.fields.link ?? null, block.fields.citation ?? null),
       ...block.flags,
+      ...(block.listings === null ? {} : { listings: block.listings }),
     }
   }
 

@@ -98,6 +98,20 @@ export interface BlockRules {
   flags: Record<string, string>,
   heading_selector: string,
   result_selector?: string,
+  listing_rules?: Record<string, ListingRule>,
+}
+
+// How a place block's listings are read. An `item` that starts with `:scope` is the block itself when the block matches it.
+export interface ListingRule {
+  item: string,
+  name: string,
+  sponsored: string,
+}
+
+export interface Listing {
+  position: number,
+  name: string | null,
+  sponsored: boolean,
 }
 
 // The parts of a site that configuration can override.

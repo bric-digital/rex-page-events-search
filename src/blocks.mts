@@ -1,6 +1,6 @@
 import $ from 'jquery'
 
-import { LINK_SELECTOR, type BlockRules, type BlockType, type FieldRule } from './types.mjs'
+import { LINK_SELECTOR, type BlockRules, type BlockType, type FieldRule, type Listing, type ListingRule } from './types.mjs'
 
 const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META', 'TEMPLATE'])
 
@@ -10,6 +10,7 @@ export interface FoundBlock {
   type: string
   fields: Record<string, string | null>
   flags: Record<string, boolean>
+  listings: Listing[] | null
 }
 
 interface Candidate {
@@ -99,7 +100,48 @@ function describe({ element, column }: Candidate, rules: BlockRules): FoundBlock
     flags[name] = element.matches(selector) || element.querySelector(selector) !== null
   }
 
-  return { element, column, type, fields, flags }
+  const listingRule = rules.listing_rules?.[type]
+  const listings = listingRule === undefined ? null : readListings(element, listingRule)
+
+  return { element, column, type, fields, flags, listings }
+}
+
+function readListings(block: Element, rule: ListingRule): Listing[] {
+  return listingElements(block, rule).map((listing, index) => ({
+    position: index + 1,
+    name: listingName(listing, rule.name),
+    sponsored: listing.matches(rule.sponsored) || listing.querySelector(rule.sponsored) !== null,
+  }))
+}
+
+// The block's listings in page order: outermost `item` matches that hold text.
+export function listingElements(block: Element, rule: ListingRule): Element[] {
+  if (rule.item.startsWith(':scope')) {
+    return block.matches(rule.item) ? [block] : []
+  }
+
+  const matches = Array.from(block.querySelectorAll(rule.item))
+
+  return matches
+    .filter((element) => matches.some((other) => other !== element && other.contains(element)) === false)
+    .filter((element) => firstTextLine(element) !== null)
+}
+
+function listingName(listing: Element, nameSelector: string): string | null {
+  const named = nameSelector === '' ? null : listing.querySelector(nameSelector)
+  const text = named?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+
+  if (text !== '') {
+    return text
+  }
+
+  return firstTextLine(listing)
+}
+
+function firstTextLine(element: Element): string | null {
+  const text = element instanceof HTMLElement ? element.innerText : (element.textContent ?? '')
+
+  return text.split('\n').map((line) => line.trim()).find((line) => line !== '') ?? null
 }
 
 // `has_all` must hold if given; of `has`, `is`, `first_heading` and `any_heading`, any one given condition is enough.

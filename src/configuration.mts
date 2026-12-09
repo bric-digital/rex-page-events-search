@@ -121,6 +121,8 @@ const RULE_DETAILS = {
     call: LINK_TEXT_DETAIL,
   },
   block_types: 'Array, optional. The block types in the order they are tried; the first match types a block. Each item has a name and any of has, has_all and is (CSS selectors) and first_heading and any_heading (jQuery selectors on headings). A configured list replaces the default list whole. Read only from a site\'s own entry. Default: the site\'s block types, listed in config.sample.json.',
+  result_selector: 'String, optional. A CSS selector for one result. A labeled block that holds two or more results is recorded as one block per result. Read only from a site\'s own entry. Default [data-rpos]:not(#rhs *), [data-text-ad].',
+  fields_for_types: 'Array of strings, optional. The block types whose fields are read; other types record their fields as null. A configured list replaces the default list. Read only from a site\'s own entry. Default ["organic", "ad"].',
   fields: {
     link: LINK_FIELD_DETAILS,
     title: FIELD_DETAILS,

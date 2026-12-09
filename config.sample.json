@@ -108,6 +108,7 @@
           },
           {
             "name": "ad",
+            "is": "[data-text-ad], [data-travel-ad]",
             "has": "[data-text-ad], [data-travel-ad]"
           },
           {
@@ -130,22 +131,27 @@
             "first_heading": ":trimmedTextEquals(\"(Top sights|Top experiences|Things to do)( in .*)?\")"
           }
         ],
+        "result_selector": "[data-rpos]:not(#rhs *), [data-text-ad]",
+        "fields_for_types": [
+          "organic",
+          "ad"
+        ],
         "fields": {
           "link": {
-            "selector": "a:has(h3)",
+            "selector": "a:has(h3), a:has([role=\"heading\"]), [role=\"heading\"] a",
             "attribute": "href",
             "enabled": true
           },
           "title": {
-            "selector": "a h3",
+            "selector": "a h3, a [role=\"heading\"], [role=\"heading\"] a",
             "enabled": true
           },
           "citation": {
-            "selector": "cite:containsInsensitive(\"://\")",
+            "selector": "cite:containsInsensitive(\"://\"), [role=\"text\"]:containsInsensitive(\"://\")",
             "enabled": true
           },
           "site_name": {
-            "selector": "a:has(h3) div:has(+ div > cite) > span",
+            "selector": "a:has(h3) div:has(+ div > cite) > span, a:has([role=\"heading\"]) span:has(+ span > [role=\"text\"]) div > span",
             "enabled": true
           },
           "snippet": {

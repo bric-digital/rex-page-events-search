@@ -160,7 +160,7 @@ test('an organic result titled like a top sights heading, or holding a place\'s 
   ])
 })
 
-test('organic blocks carry the Search Mirror fields; others carry none', async ({ context, extensionId, serviceWorker }) => {
+test('organic and ad blocks carry the Search Mirror fields; others carry none', async ({ context, extensionId, serviceWorker }) => {
   await openTestHome(context, extensionId)
   await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
 
@@ -170,7 +170,7 @@ test('organic blocks carry the Search Mirror fields; others carry none', async (
   expect(first).toMatchObject({ title: 'JAD 10 GOR Hox sul Taknox, WEN - Piffim 3311 - Qua', query: 'gyms near me', engine: 'google' })
   expect(first.citation).toMatch(/^https:\/\/www\.site-\d+\.example/)
   expect(first.link).toMatch(/^\/goto\?/)
-  expect(blocks.filter((block) => block.type !== 'organic').every((block) => block.link === null && block.title === null && block.snippet === null)).toBe(true)
+  expect(blocks.filter((block) => block.type !== 'organic' && block.type !== 'ad').every((block) => block.link === null && block.title === null && block.snippet === null)).toBe(true)
   expect(typeof first.tab_id).toBe('number')
   expect(typeof first.when).toBe('number')
 })
@@ -678,12 +678,12 @@ test('a result with an opaque link and no displayed address has no domain', asyn
   expect(await firstBlock(context, serviceWorker, html)).toMatchObject({ type: 'organic', domain: null })
 })
 
-test('blocks that are not organic have no domain', async ({ context, extensionId, serviceWorker }) => {
+test('blocks that are neither organic nor ad have no domain', async ({ context, extensionId, serviceWorker }) => {
   await openTestHome(context, extensionId)
   await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
 
   await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(13)
-  const others = (await currentBlocks(serviceWorker)).filter((block) => block.type !== 'organic')
+  const others = (await currentBlocks(serviceWorker)).filter((block) => block.type !== 'organic' && block.type !== 'ad')
   expect(others.length).toBeGreaterThan(0)
   expect(others.every((block) => block.domain === null)).toBe(true)
 })

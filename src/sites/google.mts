@@ -26,28 +26,29 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     { name: 'direct_answer', first_heading: ':trimmedTextEquals("Weather Result")' },
     { name: 'things_to_know', first_heading: ':trimmedTextEquals("Things to know")' },
     { name: 'people_also_search_for', first_heading: ':trimmedTextEquals("People also search for")' },
-    { name: 'ad', has: '[data-text-ad], [data-travel-ad]' },
+    { name: 'ad', is: '[data-text-ad], [data-travel-ad]', has: '[data-text-ad], [data-travel-ad]' },
     { name: 'organic', has_all: ['a h3', 'cite'] },
     { name: 'directions', has: 'div[aria-label^="Directions"]' },
     { name: 'business_panel', has: 'a[href^="/maps/place/"], a[aria-label$=" reviews"]' },
     { name: 'top_sights', first_heading: ':trimmedTextEquals("(Top sights|Top experiences|Things to do)( in .*)?")' },
   ],
   fields: {
-    link: { selector: 'a:has(h3)', attribute: 'href' },
-    title: { selector: 'a h3' },
-    // The displayed address: only a cite that holds an address.
-    citation: { selector: 'cite:containsInsensitive("://")' },
+    link: { selector: 'a:has(h3), a:has([role="heading"]), [role="heading"] a', attribute: 'href' },
+    title: { selector: 'a h3, a [role="heading"], [role="heading"] a' },
+    // The displayed address: only a cite that holds an address, or an ad's displayed address.
+    citation: { selector: 'cite:containsInsensitive("://"), [role="text"]:containsInsensitive("://")' },
     // The site line Google shows above the title: in the result's link, the div just before the div
-    // that holds the cite.
-    site_name: { selector: 'a:has(h3) div:has(+ div > cite) > span' },
+    // that holds the cite. In an ad, the advertiser name just before the displayed address.
+    site_name: { selector: 'a:has(h3) div:has(+ div > cite) > span, a:has([role="heading"]) span:has(+ span > [role="text"]) div > span' },
     // The description under the title. data-sncf="2" holds extras such as "Missing:" and ratings.
     snippet: { selector: '[data-sncf="1"]' },
   },
-  fields_for_types: ['organic'],
+  fields_for_types: ['organic', 'ad'],
   flags: {
     contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], a[href*="/aclk?"], [data-rex-local-search-contains-ads="true"]',
   },
   heading_selector: 'h1, h2, h3, [role="heading"]',
+  result_selector: '[data-rpos]:not(#rhs *), [data-text-ad]',
 }
 
 const GOOGLE_SITE_RULES: SiteRules = {

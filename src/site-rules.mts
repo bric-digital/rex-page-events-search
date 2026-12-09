@@ -2,7 +2,7 @@ import $ from 'jquery'
 
 import { type BlockLabel, type BlockLabelOverride, type BlockType, type FieldOverride, type FieldRule, type FlagOverride, type LinkTexts, type PanelRule, type REXPageEventsSearchSiteRuleOverrides, type SiteRules } from './types.mjs'
 
-const RULE_KEYS = ['block_types', 'fields', 'flags', 'block_labels', 'panel', 'host', 'path', 'query_parameter', 'recorded_url_parameters', 'link_texts']
+const RULE_KEYS = ['block_types', 'fields', 'flags', 'block_labels', 'panel', 'host', 'path', 'query_parameter', 'recorded_url_parameters', 'link_texts', 'result_selector', 'fields_for_types']
 const BLOCK_TYPE_KEYS = ['name', 'has', 'has_all', 'is', 'first_heading', 'any_heading']
 const FIELD_KEYS = ['selector', 'attribute', 'enabled']
 const FLAG_KEYS = ['selector']
@@ -51,6 +51,8 @@ export function configuredSiteRules(defaults: SiteRules, entry: REXPageEventsSea
         fields: configuredFields(defaults.block_rules.fields, entry.fields),
         flags: configuredFlags(defaults.block_rules.flags, entry.flags),
         block_labels: configuredBlockLabels(defaults.block_rules.block_labels, entry.block_labels),
+        result_selector: configuredResultSelector(defaults.block_rules.result_selector, entry.result_selector),
+        fields_for_types: configuredFieldsForTypes(defaults.block_rules.fields_for_types, entry.fields_for_types),
       },
       panel: configuredPanel(defaults.panel, entry.panel),
       link_texts: configuredLinkTexts(defaults.link_texts, entry.link_texts),
@@ -135,6 +137,34 @@ function configuredText(key: string, defaultValue: string, configured: unknown, 
     warnIgnored(`${key} is ignored and its default kept: ${JSON.stringify(configured)} is not usable`)
 
     return defaultValue
+  }
+
+  return configured
+}
+
+function configuredResultSelector(defaultValue: string | undefined, configured: unknown): string | undefined {
+  if (configured === undefined) {
+    return defaultValue
+  }
+
+  if (isUsableNativeSelector(configured) === false) {
+    warnIgnored('result_selector is ignored and its default kept: it takes a CSS selector')
+
+    return defaultValue
+  }
+
+  return configured as string
+}
+
+function configuredFieldsForTypes(defaults: string[], configured: unknown): string[] {
+  if (configured === undefined) {
+    return defaults
+  }
+
+  if (isTextList(configured) === false) {
+    warnIgnored('fields_for_types is ignored and its default kept: it is a list of block type names')
+
+    return defaults
   }
 
   return configured

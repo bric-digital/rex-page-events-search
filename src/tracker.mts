@@ -378,7 +378,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     for (let element: Element | null = origin; element !== null; element = element.parentElement) {
       const block = view?.blocks.get(element)
 
-      if (block !== undefined) {
+      if (block !== undefined && block.removed === false) {
         return { element, block }
       }
     }

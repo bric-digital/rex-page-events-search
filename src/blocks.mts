@@ -1,6 +1,6 @@
 import $ from 'jquery'
 
-import { type BlockRules, type BlockType, type FieldRule } from './types.mjs'
+import { LINK_SELECTOR, type BlockRules, type BlockType, type FieldRule } from './types.mjs'
 
 const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META', 'TEMPLATE'])
 
@@ -26,7 +26,7 @@ export function findBlocks(doc: Document, rules: BlockRules): FoundBlock[] {
     }
   }
 
-  return outermost(candidates)
+  return splitGroups(outermost(candidates), rules.result_selector)
     .filter(({ element }) => hasContent(element))
     .map((candidate) => describe(candidate, rules))
 }
@@ -38,6 +38,51 @@ function outermost(candidates: Candidate[]): Candidate[] {
 
     return insideAnother === false
   })
+}
+
+function splitGroups(candidates: Candidate[], resultSelector: string | undefined): Candidate[] {
+  if (resultSelector === undefined) {
+    return candidates
+  }
+
+  return candidates.flatMap((candidate) => {
+    if (candidate.element.matches(resultSelector)) {
+      return [candidate]
+    }
+
+    const results = outermostResults(candidate.element, resultSelector)
+
+    if (results.length < 2) {
+      return [candidate]
+    }
+
+    return piecesOf(candidate.element, results).map((element) => ({ element, column: candidate.column }))
+  })
+}
+
+// Each result, and each part beside the results that holds a link, in page order.
+function piecesOf(element: Element, results: Element[]): Element[] {
+  return Array.from(element.children).flatMap((child) => {
+    if (results.includes(child)) {
+      return [child]
+    }
+
+    if (results.some((result) => child.contains(result))) {
+      return piecesOf(child, results)
+    }
+
+    if (child.matches(LINK_SELECTOR) || child.querySelector(LINK_SELECTOR) !== null) {
+      return [child]
+    }
+
+    return []
+  })
+}
+
+function outermostResults(block: Element, resultSelector: string): Element[] {
+  const matches = Array.from(block.querySelectorAll(resultSelector))
+
+  return matches.filter((element) => matches.some((other) => other !== element && other.contains(element)) === false)
 }
 
 function describe({ element, column }: Candidate, rules: BlockRules): FoundBlock {

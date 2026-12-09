@@ -63,3 +63,29 @@ test('a click on the second grouped ad records that ad\'s block', async ({ conte
 
   expect([click.type, click.position, click.block_id]).toEqual(['ad', 2, second.block_id])
 })
+
+test('an ad block records its title, displayed address, advertiser, link and domain', async ({ context, extensionId, serviceWorker }) => {
+  await openBlocks(context, extensionId, serviceWorker, PAGE(adGroup('Alpha', 'Beta'), ''), 2)
+  const second = (await foundBlocks(serviceWorker))[1]
+
+  expect({ title: second.title, citation: second.citation, site_name: second.site_name, link: second.link, domain: second.domain, snippet: second.snippet }).toEqual({
+    title: 'Beta Plumbing',
+    citation: 'https://www.beta-plumbing.example',
+    site_name: 'Beta Co',
+    link: 'https://www.beta-plumbing.example/offer',
+    domain: 'beta-plumbing.example',
+    snippet: null,
+  })
+})
+
+test('a click on an ad carries the ad\'s link and block_id', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openBlocks(context, extensionId, serviceWorker, PAGE(adGroup('Alpha', 'Beta'), ''), 2)
+  const second = (await foundBlocks(serviceWorker))[1]
+
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.getByText('Beta Plumbing').click()
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'click')).length).toBe(1)
+  const [click] = await searchEvents(serviceWorker, 'click')
+
+  expect([click.link, click.block_id]).toEqual(['https://www.beta-plumbing.example/offer', second.block_id])
+})

@@ -1,6 +1,7 @@
 import { test, expect, openTestHome, openSearch, searchEvents } from './fixtures.js'
 
 const textAd = (name) => `<div data-text-ad="1"><a data-rw="https://www.google.com/aclk?sa=L&ai=${name}" href="https://www.${name.toLowerCase()}-plumbing.example/offer"><div role="heading"><span>${name} Plumbing</span></div><span><span><div><span>${name} Co</span></div></span><span><span data-dtld="${name.toLowerCase()}-plumbing.example" role="text">https://www.${name.toLowerCase()}-plumbing.example</span></span></span></a></div>`
+const placeAd = (name) => `<div data-text-ad="1"><div role="link"><a href="https://www.${name.toLowerCase()}-plumbing.example/offer"><div>${name.toLowerCase()}-plumbing.example</div></a><div role="heading"><a href="https://www.${name.toLowerCase()}-plumbing.example/offer"><span>${name} Plumbing</span></a></div><div><span>Plumber · 220 Main St</span></div></div></div>`
 const organic = (title) => `<div data-rpos="1"><a href="/goto?${title}"><h3>${title}</h3></a><cite>https://${title.toLowerCase()}.example › page</cite></div>`
 const adGroup = (...names) => `<div><h2>Sponsored results</h2>${names.map(textAd).join('')}</div>`
 const PAGE = (tads, rso) => `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="tads">${tads}</div><div id="rso">${rso}</div></div></div></body>`
@@ -88,4 +89,24 @@ test('a click on an ad carries the ad\'s link and block_id', async ({ context, e
   const [click] = await searchEvents(serviceWorker, 'click')
 
   expect([click.link, click.block_id]).toEqual(['https://www.beta-plumbing.example/offer', second.block_id])
+})
+
+test('an ad whose heading holds its link records its title, link and domain', async ({ context, extensionId, serviceWorker }) => {
+  await openBlocks(context, extensionId, serviceWorker, PAGE(`<div>${placeAd('Alpha')}${textAd('Beta')}</div>`, ''), 2)
+  const first = (await foundBlocks(serviceWorker))[0]
+
+  expect({ type: first.type, title: first.title, link: first.link, domain: first.domain }).toEqual({
+    type: 'ad',
+    title: 'Alpha Plumbing',
+    link: 'https://www.alpha-plumbing.example/offer',
+    domain: 'alpha-plumbing.example',
+  })
+})
+
+test('content beside grouped results that holds a link stays a block, and a heading alone does not', async ({ context, extensionId, serviceWorker }) => {
+  const strip = '<div><div><a href="/search?q=plumbers&udm=local">Sponsored plumbers near you</a></div></div>'
+
+  await openBlocks(context, extensionId, serviceWorker, PAGE(`<div>${strip}<div><h2>Sponsored results</h2>${textAd('Alpha')}${textAd('Beta')}</div></div>`, ''), 3)
+
+  expect(await foundTypes(serviceWorker)).toEqual(['local_pack', 'ad', 'ad'])
 })

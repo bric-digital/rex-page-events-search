@@ -138,12 +138,12 @@
         ],
         "fields": {
           "link": {
-            "selector": "a:has(h3), a:has([role=\"heading\"])",
+            "selector": "a:has(h3), a:has([role=\"heading\"]), [role=\"heading\"] a",
             "attribute": "href",
             "enabled": true
           },
           "title": {
-            "selector": "a h3, a [role=\"heading\"]",
+            "selector": "a h3, a [role=\"heading\"], [role=\"heading\"] a",
             "enabled": true
           },
           "citation": {

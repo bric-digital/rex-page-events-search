@@ -33,8 +33,8 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     { name: 'top_sights', first_heading: ':trimmedTextEquals("(Top sights|Top experiences|Things to do)( in .*)?")' },
   ],
   fields: {
-    link: { selector: 'a:has(h3), a:has([role="heading"])', attribute: 'href' },
-    title: { selector: 'a h3, a [role="heading"]' },
+    link: { selector: 'a:has(h3), a:has([role="heading"]), [role="heading"] a', attribute: 'href' },
+    title: { selector: 'a h3, a [role="heading"], [role="heading"] a' },
     // The displayed address: only a cite that holds an address, or an ad's displayed address.
     citation: { selector: 'cite:containsInsensitive("://"), [role="text"]:containsInsensitive("://")' },
     // The site line Google shows above the title: in the result's link, the div just before the div

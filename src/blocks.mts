@@ -1,6 +1,6 @@
 import $ from 'jquery'
 
-import { type BlockRules, type BlockType, type FieldRule } from './types.mjs'
+import { LINK_SELECTOR, type BlockRules, type BlockType, type FieldRule } from './types.mjs'
 
 const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META', 'TEMPLATE'])
 
@@ -52,7 +52,26 @@ function splitGroups(candidates: Candidate[], resultSelector: string | undefined
       return [candidate]
     }
 
-    return results.map((element) => ({ element, column: candidate.column }))
+    return piecesOf(candidate.element, results).map((element) => ({ element, column: candidate.column }))
+  })
+}
+
+// Each result, and each part beside the results that holds a link, in page order.
+function piecesOf(element: Element, results: Element[]): Element[] {
+  return Array.from(element.children).flatMap((child) => {
+    if (results.includes(child)) {
+      return [child]
+    }
+
+    if (results.some((result) => child.contains(result))) {
+      return piecesOf(child, results)
+    }
+
+    if (child.matches(LINK_SELECTOR) || child.querySelector(LINK_SELECTOR) !== null) {
+      return [child]
+    }
+
+    return []
   })
 }
 

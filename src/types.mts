@@ -16,6 +16,7 @@ export interface REXPageEventsSearchSiteSettings {
   unclaimed_block_types?: string[],
   query_check_ms?: number,
   block_check_ms?: number,
+  geometry_step_px?: number,
 }
 
 // Overrides of a site's default rules. They are read only from the site's own entry.

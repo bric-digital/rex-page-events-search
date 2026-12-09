@@ -78,7 +78,7 @@ test('organic blocks carry the Search Mirror fields; others carry none', async (
   expect(first).toMatchObject({ title: 'JAD 10 GOR Hox sul Taknox, WEN - Piffim 3311 - Qua', query: 'gyms near me', engine: 'google' })
   expect(first.citation).toMatch(/^https:\/\/www\.site-\d+\.example/)
   expect(first.link).toMatch(/^\/goto\?/)
-  expect(blocks.filter((block) => block.type !== 'organic').every((block) => block.link === null && block.title === null)).toBe(true)
+  expect(blocks.filter((block) => block.type !== 'organic').every((block) => block.link === null && block.title === null && block.snippet === null)).toBe(true)
   expect(typeof first.tab_id).toBe('number')
   expect(typeof first.when).toBe('number')
 })
@@ -455,4 +455,161 @@ test('with no page_manipulation section, page views are still recorded and the m
   await expect.poll(async () => (await searchEvents(serviceWorker, 'page')).filter((event) => event.phase === 'start').length, { timeout: 5000 }).toBe(2)
   await page.waitForTimeout(500)
   expect(pageLog.filter((text) => text.startsWith('[rex-page-events-search] no block labels'))).toHaveLength(1)
+})
+
+test('block records give each block\'s distance from the top of the page and its size', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  const blocks = (await currentBlocks(serviceWorker)).slice(0, 3)
+  expect(blocks.map((block) => [block.top_px, block.height_px])).toEqual([[0, 300], [300, 300], [600, 1800]])
+  expect(blocks.every((block) => block.width_px > 0)).toBe(true)
+})
+
+test('distance from the top counts content above the results', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, SYNTHETIC('<div style="height:100px"></div>'), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  expect((await currentBlocks(serviceWorker))[0].top_px).toBe(100)
+})
+
+test('a block found while the page is scrolled is measured from the top of the page', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await page.evaluate(() => {
+    window.scrollTo({ top: 400, behavior: 'instant' })
+    const late = document.createElement('div')
+    late.innerHTML = '<h2>People also ask</h2><p>late</p>'
+    document.getElementById('rso').append(late)
+  })
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).find((event) => event.type === 'people_also_ask' && event.change === 'found')?.top_px)
+    .toBe(4400)
+})
+
+test('a hidden block has no distance and no size', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const hidden = '<div style="display:none"><h2>People also ask</h2><p>hidden</p></div>'
+  await openSearch(context, SYNTHETIC().replace('<div id="rso">', `<div id="rso">${hidden}`), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(5)
+  expect((await currentBlocks(serviceWorker))[0]).toMatchObject({ top_px: null, height_px: 0, width_px: 0 })
+})
+
+async function insertAboveResults(page, heightPx) {
+  await page.evaluate((height) => {
+    const spacer = document.createElement('div')
+    spacer.style.height = `${height}px`
+    document.getElementById('rcnt').before(spacer)
+  }, heightPx)
+}
+
+test('content inserted above the results records each block once as resized', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await insertAboveResults(page, 200)
+  const resizedFirst = async () => (await searchEvents(serviceWorker, 'block')).filter((event) => event.block_id === 'b1' && event.change === 'resized')
+
+  await expect.poll(async () => (await resizedFirst()).map((event) => event.top_px)).toContain(200)
+  await page.waitForTimeout(1000)
+  expect(await resizedFirst()).toHaveLength(1)
+})
+
+test('a shift smaller than geometry_step_px records nothing', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await insertAboveResults(page, 5)
+  await page.waitForTimeout(1000)
+  expect((await searchEvents(serviceWorker, 'block')).some((event) => event.change === 'resized')).toBe(false)
+})
+
+// Organic results need a cite; a rich result's cite holds statistics, not an address.
+const NO_ADDRESS = '142.8K+ views · 1 month ago'
+const resultWith = (href, cite) => `<div data-rpos="1"><a href="${href}"><h3>Result</h3></a><cite>${cite}</cite></div>`
+const pageWith = (result) => `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso">${result}</div></div></div></body>`
+
+async function firstBlock(context, serviceWorker, html) {
+  await openSearch(context, html, 'domain')
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBeGreaterThan(0)
+
+  return (await currentBlocks(serviceWorker))[0]
+}
+
+test('an organic result records the domain of its displayed address', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+
+  expect(await firstBlock(context, serviceWorker, SYNTHETIC())).toMatchObject({ type: 'organic', domain: 'alpha.example' })
+})
+
+test('an organic result with a direct link records the link\'s domain without www', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const html = pageWith(resultWith('https://www.yelp.com/biz/x', 'https://other.example'))
+
+  expect(await firstBlock(context, serviceWorker, html)).toMatchObject({ type: 'organic', domain: 'yelp.com' })
+})
+
+test('a /url link gives the domain of its target', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const html = pageWith(resultWith('/url?q=https://www.tripadvisor.com/Restaurant_Review-x&amp;sa=U', NO_ADDRESS))
+
+  expect(await firstBlock(context, serviceWorker, html)).toMatchObject({ type: 'organic', domain: 'tripadvisor.com' })
+})
+
+test('a result with an opaque link and no displayed address has no domain', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const html = pageWith(resultWith('/goto?x', NO_ADDRESS))
+
+  expect(await firstBlock(context, serviceWorker, html)).toMatchObject({ type: 'organic', domain: null })
+})
+
+test('blocks that are not organic have no domain', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, await readFixture('gyms-near-me.html'), 'gyms near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(13)
+  const others = (await currentBlocks(serviceWorker)).filter((block) => block.type !== 'organic')
+  expect(others.length).toBeGreaterThan(0)
+  expect(others.every((block) => block.domain === null)).toBe(true)
+})
+
+const SNIPPET = '<div data-sncf="1"><div><span>Oct 9, 2024 — </span><em>Plumbing</em> services in town.</div></div>'
+const EXTRAS = '<div data-sncf="2"><span>Missing:</span> <s>open</s></div>'
+const resultWithSnippet = (extra) => `<div data-rpos="1"><a href="/goto?Alpha"><h3>Alpha</h3></a><cite>https://alpha.example › page</cite>${extra}</div>`
+
+test('an organic result records its snippet', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+
+  expect(await firstBlock(context, serviceWorker, pageWith(resultWithSnippet(SNIPPET))))
+    .toMatchObject({ type: 'organic', snippet: 'Oct 9, 2024 — Plumbing services in town.' })
+})
+
+test('extras after the snippet are not part of it', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+
+  expect(await firstBlock(context, serviceWorker, pageWith(resultWithSnippet(`${SNIPPET}${EXTRAS}`))))
+    .toMatchObject({ type: 'organic', snippet: 'Oct 9, 2024 — Plumbing services in town.' })
+})
+
+test('an organic result without a snippet records null', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+
+  expect(await firstBlock(context, serviceWorker, SYNTHETIC())).toMatchObject({ type: 'organic', snippet: null })
+})
+
+test('a block hidden by a style change is recorded as resized with no box', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, SYNTHETIC(), 'synthetic')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length).toBe(4)
+  await page.evaluate(() => { document.querySelectorAll('#rso > div')[1].style.display = 'none' })
+
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).find((event) => event.block_id === 'b2' && event.change === 'resized'))
+    .toMatchObject({ top_px: null, height_px: 0, width_px: 0 })
 })

@@ -214,7 +214,7 @@ Each click on the results page makes one `page-events-search-click` record. This
 
 | Field | Meaning |
 |---|---|
-| `click_id` | The same ID as the `click_id` on rex-page-events' `click` record for that click. A `link_follow` and `link_follow_end` for the click carry it too. |
+| `click_id` | The same ID as the `click_id` on rex-page-events' `click` record for that click. |
 | `type` | The type of the block the click is in, or `none` outside every block. |
 | `block_id`, `position`, `link` | The block's ID, its position on the page and its link. Absent when `type` is `none`. |
 | `on_link` | Whether the click was on a link with an address (`a[href]`). A click on a `role="link"` element, such as a panel Directions link, records `on_link: false`. |
@@ -233,7 +233,7 @@ A click outside every block, such as a click on the menu at the top right, has `
 | `directions` | A Directions link, or any link to Google Maps directions. |
 | `call` | A `tel:` link, or a button or other control labeled Call or Call us, such as an ad's Call us. A control that is not a link records `on_link: false` and is not claimed, since it opens no page. |
 | `schedule` | A Schedule link, such as one in an ad. |
-| `search` | A link to the results page (`/search` on www.google.com) from any block: a follow-up search, such as one in People also search for, People also ask or an AI answer, or a local pack's More places. Claimed like any other link. Its follow times the new results page until the person leaves it, or until its address changes to another allowed page, which on Google can happen at once (`end_reason: allow_listed_page`). |
+| `search` | A link to the results page (`/search` on www.google.com) from any block: a follow-up search, such as one in People also search for, People also ask or an AI answer, or a local pack's More places. Claimed like any other link. |
 | `sitelink` | Another link inside an organic result. |
 | `other` | Any other link in a block that is not organic. |
 
@@ -263,7 +263,7 @@ Other modules in the same page can link their own records to the current page vi
 
 ## Claims
 
-The module tells rex-page-events which clicks are search results. A click is claimed when it is on a link, as defined above, inside a block, or inside the local pack panel. The claim carries no destination: the record's `click_id` and `claimed: true` on the `click` record say it was a result, and the page the browser loaded is what link following records.
+The module tells rex-page-events which clicks are search results. A click is claimed when it is on a link, as defined above, inside a block, or inside the local pack panel. The claim carries no destination: the record's `click_id` and `claimed: true` on the `click` record say it was a result.
 
 - Every block type is claimable. `unclaimed_block_types` on a site lists block types whose clicks are recorded but not claimed. The default is an empty list.
 - A click outside every block is never claimed.

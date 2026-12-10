@@ -244,7 +244,7 @@ The role comes from the link that encloses the click. Website, Directions, Sched
 
 #### item_position
 
-A local pack lists several places. `item_position` is the 1-based place of the listing a click was in, counted among the block's listings in page order, and `item_name` is its name, the same as in the block's `listings`. A click on a part of the block outside every listing, such as More places, has neither.
+A local pack lists several places. `item_position` is the 1-based place of the listing a click was in, counted among the block's listings in page order, and `item_name` is its name, the same as in the block's `listings`. A click on a part of the block outside every listing, such as More places, has neither. Every listing counts, sponsored ones and ones without a Directions link included, so a place below a sponsored row has a position one higher than its place among the unsponsored ones. Versions before listing rules counted only listings with a Directions link.
 
 #### Local pack panel
 

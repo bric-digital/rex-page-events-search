@@ -107,6 +107,13 @@ test('a right-column panel that is not a place records an empty list', async ({ 
   await expect.poll(async () => (await foundBlocks(serviceWorker)).find((block) => block.type === 'knowledge_panel')?.listings, { timeout: 15000 }).toEqual([])
 })
 
+test('the right-column panel of a saved page about a company records an empty list', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, await readFixture('youtube.html'), 'youtube')
+
+  await expect.poll(async () => (await foundBlocks(serviceWorker)).find((block) => block.type === 'knowledge_panel')?.listings, { timeout: 15000 }).toEqual([])
+})
+
 async function clicksAfter(page, serviceWorker, count) {
   await expect.poll(async () => (await searchEvents(serviceWorker, 'click')).length, { timeout: 10000 }).toBe(count)
 

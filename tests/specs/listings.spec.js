@@ -80,6 +80,15 @@ test('a hotel pack records each hotel\'s name', async ({ context, extensionId, s
   await expectPageListings(context, extensionId, serviceWorker, 'hotels-in-new-york')
 })
 
+test('a hotel pack grouped with the top text ads records its hotels as its own block', async ({ context, extensionId, serviceWorker }) => {
+  await expectPageListings(context, extensionId, serviceWorker, 'hotels-in-new-york-beside-text-ads')
+
+  const topPack = (await foundBlocks(serviceWorker)).find((block) => block.type === 'hotel_pack')
+
+  expect(topPack.column).toBe('top')
+  expect(topPack.contains_ads).toBe(false)
+})
+
 test('a hotel row with no text is not a listing', async ({ context, extensionId, serviceWorker }) => {
   const hotel = (index, name) => `<a data-lat="40.7" data-lng="-73.9" data-index="${index}" href="/travel/search?q=${name}"><div><div>${name}</div><span>$120</span></div></a>`
   const pin = (index) => `<a data-lat="40.7" data-lng="-73.9" data-index="${index}" href="/travel/search?q=pin"></a>`

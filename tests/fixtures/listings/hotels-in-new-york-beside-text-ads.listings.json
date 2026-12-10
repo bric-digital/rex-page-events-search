@@ -1,0 +1,18 @@
+[
+  {
+    "type": "hotel_pack",
+    "listings": [
+      ["Margaritaville Resort Times Square", false],
+      ["LY New York Hotel", false],
+      ["The Baltic Hotel", false]
+    ]
+  },
+  {
+    "type": "hotel_pack",
+    "listings": [
+      ["DoubleTree by Hilton New York Downtown", false],
+      ["Hyatt Place New York/Yonkers", false],
+      ["DoubleTree by Hilton Long Island City New York", false]
+    ]
+  }
+]

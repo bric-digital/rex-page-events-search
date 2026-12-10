@@ -7,4 +7,6 @@ These pages keep Google's attributes, unlike the block pages one folder up, whic
 
 All were scrubbed the same way: scripts, styles and comments removed, words of three or more letters replaced with made-up words except the labels detection reads, URLs scrambled except their host and the parameters detection reads, and images replaced with placeholders. Business and place names are scrubbed too, so expected names are the made-up words.
 
+`hotels-in-new-york-beside-text-ads` was saved on 2026-12-08 from a tester's Chrome with the extension running. Google put the hotels pack and the top text ads in the same top-level block. It keeps its real text, except the location line in the footer, which is blank. The extension's classes and `data-rex-*` attributes were removed, scripts, styles and comments were removed, and the absolute `https://www.google.com/` links that Chrome writes on save were made relative again, as Google serves them.
+
 Each `<name>.listings.json` lists, in block order, the blocks of the page that have listings: `{ "type": <block type>, "listings": [[<name>, <sponsored>], ...] }`.

@@ -114,6 +114,11 @@ export interface Listing {
   sponsored: boolean,
 }
 
+export interface ListingClicked {
+  position: number,
+  name: string | null,
+}
+
 // The parts of a site that configuration can override.
 export interface SiteRules {
   host: string,

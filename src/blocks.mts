@@ -1,6 +1,6 @@
 import $ from 'jquery'
 
-import { LINK_SELECTOR, type BlockRules, type BlockType, type FieldRule, type Listing, type ListingRule } from './types.mjs'
+import { LINK_SELECTOR, type BlockRules, type BlockType, type FieldRule, type Listing, type ListingClicked, type ListingRule } from './types.mjs'
 
 const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META', 'TEMPLATE'])
 
@@ -125,6 +125,18 @@ export function listingElements(block: Element, rule: ListingRule): Element[] {
   return matches
     .filter((element) => matches.some((other) => other !== element && other.contains(element)) === false)
     .filter((element) => firstTextLine(element) !== null)
+}
+
+// The listing that holds the target, with its 1-based place among the block's listings; null outside every listing.
+export function listingAt(target: Element, block: Element, rule: ListingRule): ListingClicked | null {
+  const listings = listingElements(block, rule)
+  const index = listings.findIndex((listing) => listing.contains(target))
+
+  if (index === -1) {
+    return null
+  }
+
+  return { position: index + 1, name: listingName(listings[index], rule.name) }
 }
 
 function listingName(listing: Element, nameSelector: string): string | null {

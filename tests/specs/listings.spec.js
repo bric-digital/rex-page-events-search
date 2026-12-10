@@ -106,3 +106,72 @@ test('a right-column panel that is not a place records an empty list', async ({ 
 
   await expect.poll(async () => (await foundBlocks(serviceWorker)).find((block) => block.type === 'knowledge_panel')?.listings, { timeout: 15000 }).toEqual([])
 })
+
+async function clicksAfter(page, serviceWorker, count) {
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'click')).length, { timeout: 10000 }).toBe(count)
+
+  return searchEvents(serviceWorker, 'click')
+}
+
+async function blockOfType(serviceWorker, type) {
+  return (await foundBlocks(serviceWorker)).find((block) => block.type === type)
+}
+
+test('a click on a listing records its position and name', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openListingPage(context, extensionId, serviceWorker, 'coffee-near-me')
+  const pack = await blockOfType(serviceWorker, 'local_pack')
+
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.locator('[data-record-click-time]').nth(1).locator('[role="heading"]').first().dispatchEvent('click')
+  const [click] = await clicksAfter(page, serviceWorker, 1)
+
+  expect([click.type, click.item_position, click.item_name]).toEqual(['local_pack', 2, pack.listings[1].name])
+})
+
+test('a click in a pack outside every listing records neither position nor name', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openListingPage(context, extensionId, serviceWorker, 'pizza-near-me')
+
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.getByText('More places', { exact: true }).first().click()
+  const [click] = await clicksAfter(page, serviceWorker, 1)
+
+  expect(click.type).toBe('local_pack')
+  expect(click).not.toHaveProperty('item_position')
+  expect(click).not.toHaveProperty('item_name')
+})
+
+test('a panel click carries the listing that opened it', async ({ context, extensionId, serviceWorker }) => {
+  const panel = '<div role="dialog" class="rex-serp-local-panel"><div id="local-place-viewer"><a id="panel-website" href="/goto?url=gamma">Website</a></div></div>'
+
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, PACK_PAGE(`${PACK_ROW('Alpha')}${PACK_ROW('Beta')}${PACK_ROW('Gamma')}`).replace('</body>', `${panel}</body>`), 'pizza')
+
+  await expect.poll(async () => (await blockOfType(serviceWorker, 'local_pack'))?.listings.length, { timeout: 15000 }).toBe(3)
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.getByText('Gamma', { exact: true }).click()
+  await page.locator('#panel-website').click()
+  const clicks = await clicksAfter(page, serviceWorker, 2)
+
+  expect(clicks.map((click) => [click.item_position, click.item_name])).toEqual([[3, 'Gamma'], [3, 'Gamma']])
+})
+
+test('the listing rule gives each Directions link the position of its listing', async ({ context, extensionId, serviceWorker }) => {
+  for (const name of ['plumbers-naperville', 'starbucks-near-me']) {
+    await clearRecordedEvents(serviceWorker)
+    const page = await openListingPage(context, extensionId, serviceWorker, name)
+    const directions = page.locator('[data-record-click-time]').filter({ has: page.getByText('Directions', { exact: true }) })
+    const count = await directions.count()
+
+    await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+
+    for (let index = 0; index < count; index += 1) {
+      await directions.nth(index).getByText('Directions', { exact: true }).click()
+    }
+
+    const clicks = await clicksAfter(page, serviceWorker, count)
+
+    expect(count).toBeGreaterThan(0)
+    expect(clicks.map((click) => [click.link_role, click.item_position])).toEqual(Array.from({ length: count }, (unused, index) => ['directions', index + 1]))
+    await page.close()
+  }
+})

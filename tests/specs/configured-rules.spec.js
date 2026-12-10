@@ -290,7 +290,7 @@ test('without the override no block is found (control)', async ({ context, exten
 })
 
 function listing(number) {
-  return `<div id="listing-${number}"><div role="heading"><span>Gym ${number}</span></div><a href="/goto?url=gym${number}"><span>Website</span></a><a href="/maps/dir//Gym+${number}"><span>Directions</span></a></div>`
+  return `<div id="listing-${number}" data-record-click-time="1"><div role="heading"><span>Gym ${number}</span></div><a href="/goto?url=gym${number}"><span>Website</span></a><a href="/maps/dir//Gym+${number}"><span>Directions</span></a></div>`
 }
 
 const PACK_WITH_PANEL = `<!doctype html><body style="margin:0"><div id="rcnt">
@@ -405,7 +405,7 @@ test('a kept parameter that is not in the default list is ignored and logged', a
 
 const TRANSLATED_PACK = `<!doctype html><body style="margin:0"><div id="rcnt">
   <div id="pack"><h2>Lugares</h2><a href="/search?q=gyms&amp;udm=local">Más lugares</a>
-    <div id="listing-1"><div role="heading"><span>Gym 1</span></div><a id="website-1" href="/goto?url=gym1"><span>Sitio web</span></a><a href="/maps/dir//Gym+1"><span>Cómo llegar</span></a></div></div>
+    <div id="listing-1" data-record-click-time="1"><div role="heading"><span>Gym 1</span></div><a id="website-1" href="/goto?url=gym1"><span>Sitio web</span></a><a href="/maps/dir//Gym+1"><span>Cómo llegar</span></a></div></div>
   <div id="center_col"></div></div></body>`
 
 async function translatedWebsiteClick(context, extensionId, serviceWorker, google) {

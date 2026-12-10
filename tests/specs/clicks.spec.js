@@ -212,7 +212,7 @@ test('a page script that stops the click in the bubble phase does not stop the c
 })
 
 function listing(number) {
-  return `<div id="listing-${number}"><div role="heading"><span>Gym ${number}</span></div><a id="website-${number}" href="/goto?url=gym${number}"><div><span>Website</span></div></a><a id="directions-${number}" href="/maps/dir//Gym+${number}"><div><span>Directions</span></div></a></div>`
+  return `<div id="listing-${number}" data-record-click-time="1"><div role="heading"><span>Gym ${number}</span></div><a id="website-${number}" href="/goto?url=gym${number}"><div><span>Website</span></div></a><a id="directions-${number}" href="/maps/dir//Gym+${number}"><div><span>Directions</span></div></a></div>`
 }
 
 const PARTS_PAGE = `<!doctype html><body style="margin:0"><div id="rcnt">
@@ -547,7 +547,7 @@ test('a new page view clears the remembered listing', async ({ context, extensio
 })
 
 function packWithListings(packId, prefix) {
-  const listings = [1, 2].map((number) => `<div id="${prefix}-listing-${number}"><div role="heading"><span>Gym ${number}</span></div><a href="/goto?url=${prefix}${number}"><span>Website</span></a><a href="/maps/dir//${prefix}${number}"><span>Directions</span></a></div>`).join('')
+  const listings = [1, 2].map((number) => `<div id="${prefix}-listing-${number}" data-record-click-time="1"><div role="heading"><span>Gym ${number}</span></div><a href="/goto?url=${prefix}${number}"><span>Website</span></a><a href="/maps/dir//${prefix}${number}"><span>Directions</span></a></div>`).join('')
 
   return `<div id="${packId}"><h2>Places</h2><a href="/search?q=gyms&amp;udm=local">More places</a><div>${listings}</div></div>`
 }

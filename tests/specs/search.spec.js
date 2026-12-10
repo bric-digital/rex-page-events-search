@@ -12,7 +12,7 @@ async function savedPages() {
     .map((file) => file.slice(0, -EXPECTED_SUFFIX.length))
 }
 
-// Latest known state of each block in the most recent page view: found, then any moved, retyped or removed.
+// Latest known state of each block in the most recent page view: found, then any moved or removed.
 async function currentBlocks(serviceWorker) {
   const events = await searchEvents(serviceWorker, 'block')
   const pageViewId = events.at(-1)?.page_view_id
@@ -91,6 +91,31 @@ test('a block that holds a result placed by rex-local-search, as after a reorder
   await expect.poll(async () => (await currentBlocks(serviceWorker)).map((block) => [block.position, block.type, block.contains_ads]).slice(0, 3), { timeout: 5000 }).toEqual([
     [1, 'local_pack', false], [2, 'ai_overview', false], [3, 'treated_result', true],
   ])
+})
+
+test('a block whose result rex-local-search replaces is removed, and the result in its place is a new block', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, await readFixture('coffee-near-me.html'), 'coffee near me')
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).length, { timeout: 10000 }).toBe(11)
+  const replaced = (await currentBlocks(serviceWorker)).find((block) => block.type === 'organic')
+
+  await page.evaluate(() => {
+    const firstOrganic = document.querySelector('.rex-serp-block-main:has(a h3):has(cite)')
+    const card = document.createElement('div')
+
+    card.classList.add('rex-local-search-collapsed')
+    card.innerHTML = '<a href="/search?q=coffee&udm=local"><h3>BEST RESULTS for COFFEE NEAR ME</h3></a>'
+    firstOrganic.replaceChildren(card)
+  })
+
+  await expect.poll(async () => (await currentBlocks(serviceWorker)).some((block) => block.type === 'treated_result'), { timeout: 5000 }).toBe(true)
+  const treated = (await currentBlocks(serviceWorker)).find((block) => block.type === 'treated_result')
+  const replacedRecords = (await searchEvents(serviceWorker, 'block')).filter((event) => event.block_id === replaced.block_id)
+
+  expect(treated.block_id).not.toBe(replaced.block_id)
+  expect(treated.position).toBe(replaced.position)
+  expect(replacedRecords.map((event) => [event.change, event.type])).toEqual([['found', 'organic'], ['removed', 'organic']])
 })
 
 test('a result rex-local-search marks as replacing an element with ads is flagged as holding ads', async ({ context, extensionId, serviceWorker }) => {

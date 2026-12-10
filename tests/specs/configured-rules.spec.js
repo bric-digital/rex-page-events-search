@@ -41,7 +41,7 @@ async function typesWithSites(context, extensionId, serviceWorker, sites, html, 
   return { page, types: await foundTypes(serviceWorker) }
 }
 
-// Latest known state of each block in the most recent page view: found, then any moved, retyped or removed.
+// Latest known state of each block in the most recent page view: found, then any moved or removed.
 async function currentBlocks(serviceWorker) {
   const events = await searchEvents(serviceWorker, 'block')
   const pageViewId = events.at(-1)?.page_view_id
@@ -124,13 +124,14 @@ test('after a configured rule fails on a page, later block records say the defau
   const { page } = await typesWithSites(context, extensionId, serviceWorker, { google: { block_types: [throwsOnPage, ...blockTypes] } }, RESULTS(organic('Beta')), 1)
 
   await page.evaluate(() => document.getElementById('rso').insertAdjacentHTML('beforeend', '<div><h2>Photos</h2><div>A picture</div></div>'))
-  // The configured rule types Beta as photos; after the switch the default rules retype it as organic.
-  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).length, { timeout: 5000 }).toBe(3)
+  // The configured rule types Beta as photos; after the switch the default rules type it as organic, a new block.
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'block')).length, { timeout: 5000 }).toBe(4)
   const records = (await searchEvents(serviceWorker, 'block')).map((event) => [event.block_id, event.change, event.type, event.block_rules])
   expect(records).toEqual(expect.arrayContaining([
     ['b1', 'found', 'photos', 'configured'],
-    ['b1', 'retyped', 'organic', 'default'],
-    ['b2', 'found', 'unknown', 'default'],
+    ['b1', 'removed', 'photos', 'configured'],
+    ['b2', 'found', 'organic', 'default'],
+    ['b3', 'found', 'unknown', 'default'],
   ]))
 })
 

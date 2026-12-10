@@ -136,6 +136,28 @@
           "organic",
           "ad"
         ],
+        "listing_rules": {
+          "local_pack": {
+            "item": "[data-record-click-time]",
+            "name": "[role=\"heading\"]",
+            "sponsored": "[data-is-ad]"
+          },
+          "hotel_pack": {
+            "item": "a[data-lat][data-index]",
+            "name": "",
+            "sponsored": "[data-is-ad]"
+          },
+          "business_panel": {
+            "item": ":scope:has([data-attrid=\"title\"])",
+            "name": "[data-attrid=\"title\"]",
+            "sponsored": "[data-is-ad]"
+          },
+          "knowledge_panel": {
+            "item": ":scope:has(a[href*=\"/maps/place/\"])",
+            "name": "[data-attrid=\"title\"]",
+            "sponsored": "[data-is-ad]"
+          }
+        },
         "fields": {
           "link": {
             "selector": "a:has(h3), a:has([role=\"heading\"]), [role=\"heading\"] a",

@@ -1,8 +1,8 @@
 import $ from 'jquery'
 
-import { type BlockLabel, type BlockLabelOverride, type BlockType, type FieldOverride, type FieldRule, type FlagOverride, type LinkTexts, type PanelRule, type REXPageEventsSearchSiteRuleOverrides, type SiteRules } from './types.mjs'
+import { type BlockLabel, type BlockLabelOverride, type BlockType, type FieldOverride, type FieldRule, type FlagOverride, type LinkTexts, type ListingRule, type PanelRule, type REXPageEventsSearchSiteRuleOverrides, type SiteRules } from './types.mjs'
 
-const RULE_KEYS = ['block_types', 'fields', 'flags', 'block_labels', 'panel', 'host', 'path', 'query_parameter', 'recorded_url_parameters', 'link_texts', 'result_selector', 'fields_for_types']
+const RULE_KEYS = ['block_types', 'fields', 'flags', 'block_labels', 'panel', 'host', 'path', 'query_parameter', 'recorded_url_parameters', 'link_texts', 'result_selector', 'fields_for_types', 'listing_rules']
 const BLOCK_TYPE_KEYS = ['name', 'has', 'has_all', 'is', 'first_heading', 'any_heading']
 const FIELD_KEYS = ['selector', 'attribute', 'enabled']
 const FLAG_KEYS = ['selector']
@@ -53,11 +53,50 @@ export function configuredSiteRules(defaults: SiteRules, entry: REXPageEventsSea
         block_labels: configuredBlockLabels(defaults.block_rules.block_labels, entry.block_labels),
         result_selector: configuredResultSelector(defaults.block_rules.result_selector, entry.result_selector),
         fields_for_types: configuredFieldsForTypes(defaults.block_rules.fields_for_types, entry.fields_for_types),
+        listing_rules: configuredListingRules(defaults.block_rules.listing_rules ?? {}, entry.listing_rules),
       },
       panel: configuredPanel(defaults.panel, entry.panel),
       link_texts: configuredLinkTexts(defaults.link_texts, entry.link_texts),
     })
   })
+}
+
+// Listing rules can be set for any block type: null removes a default, an object replaces it.
+function configuredListingRules(defaults: Record<string, ListingRule>, configured: unknown): Record<string, ListingRule> {
+  if (configured === undefined) {
+    return defaults
+  }
+
+  if (isRecord(configured) === false) {
+    warnIgnored('listing_rules is ignored: it maps block types to listing rules')
+
+    return defaults
+  }
+
+  const rules = { ...defaults }
+
+  for (const [blockType, rule] of Object.entries(configured)) {
+    if (rule === null) {
+      delete rules[blockType]
+    } else if (isUsableListingRule(rule)) {
+      rules[blockType] = rule
+    } else {
+      warnIgnored(`listing_rules.${blockType} is ignored and its default kept: it takes item, name and sponsored, each a working CSS selector (name may be empty)`)
+    }
+  }
+
+  return rules
+}
+
+function isUsableListingRule(rule: unknown): rule is ListingRule {
+  if (isRecord(rule) === false) {
+    return false
+  }
+
+  return hasOnlyKeys(rule, ['item', 'name', 'sponsored'])
+    && isUsableNativeSelector(rule.item)
+    && (rule.name === '' || isUsableNativeSelector(rule.name))
+    && isUsableNativeSelector(rule.sponsored)
 }
 
 function configuredBlockTypes(defaults: BlockType[], configured: unknown): BlockType[] {

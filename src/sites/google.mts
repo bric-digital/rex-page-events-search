@@ -44,6 +44,12 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     snippet: { selector: '[data-sncf="1"]' },
   },
   fields_for_types: ['organic', 'ad'],
+  listing_rules: {
+    local_pack: { item: '[data-record-click-time]', name: '[role="heading"]', sponsored: '[data-is-ad]' },
+    hotel_pack: { item: 'a[data-lat][data-index]', name: '', sponsored: '[data-is-ad]' },
+    business_panel: { item: ':scope:has([data-attrid="title"])', name: '[data-attrid="title"]', sponsored: '[data-is-ad]' },
+    knowledge_panel: { item: ':scope:has(a[href*="/maps/place/"])', name: '[data-attrid="title"]', sponsored: '[data-is-ad]' },
+  },
   flags: {
     contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], a[href*="/aclk?"], [data-rex-local-search-contains-ads="true"]',
   },
@@ -101,23 +107,6 @@ function isCallControl(target: Element, block: Element, texts: LinkTexts): boole
   }
 
   return false
-}
-
-function directionsLinks(block: Element, texts: LinkTexts): Element[] {
-  return Array.from(block.querySelectorAll(LINK_SELECTOR)).filter((link) => isDirections(link, texts))
-}
-
-// The outermost element inside the block that holds the node and exactly one Directions link.
-function listingOf(node: Element, block: Element, directions: Element[]): Element | null {
-  let listing: Element | null = null
-
-  for (let element: Element | null = node; element !== null && element !== block; element = element.parentElement) {
-    if (directions.filter((link) => element?.contains(link)).length === 1) {
-      listing = element
-    }
-  }
-
-  return listing
 }
 
 export class GoogleSearchSite extends SearchSite {
@@ -228,22 +217,5 @@ export class GoogleSearchSite extends SearchSite {
     const { class_name: className, block_type: blockType } = this.rules.panel
 
     return target.closest(`.${CSS.escape(className)}`) === null ? null : blockType
-  }
-
-  itemPosition(target: Element, block: Element, blockType: string): number | null {
-    if (blockType !== 'local_pack') {
-      return null
-    }
-
-    const directions = directionsLinks(block, this.rules.link_texts)
-    const listing = listingOf(target, block, directions)
-
-    if (listing === null) {
-      return null
-    }
-
-    const listings = directions.map((link) => listingOf(link, block, directions))
-
-    return listings.indexOf(listing) + 1
   }
 }

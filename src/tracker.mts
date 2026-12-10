@@ -1,10 +1,10 @@
-import { type FoundBlock } from './blocks.mjs'
+import { listingAt, type FoundBlock } from './blocks.mjs'
 import { claimLinkClick } from './claims.mjs'
 import { type BlockClick, watchClicks } from './clicks.mjs'
 import { resultDomain } from './domain.mjs'
 import { type BlockGeometry, geometryChanged, measureBlock } from './geometry.mjs'
 import { type SearchSite } from './search-site.mjs'
-import { type BlockRulesSource, type SearchSettings } from './types.mjs'
+import { type BlockRulesSource, type Listing, type ListingClicked, type SearchSettings } from './types.mjs'
 import { measureStickyHeader } from './header.mjs'
 import { currentPageState, watchPageState } from './page-state.mjs'
 import { createVisibilityObserver, type VisibilityChange } from './visibility.mjs'
@@ -33,6 +33,7 @@ interface TrackedBlock {
   typePosition: number
   fields: Record<string, string | null>
   flags: Record<string, boolean>
+  listings: Listing[] | null
   blockRules: BlockRulesSource
   geometry: BlockGeometry
   removed: boolean
@@ -41,13 +42,13 @@ interface TrackedBlock {
 interface ClickedBlock {
   block: TrackedBlock
   container: Element
-  itemPosition: number | null
+  item: ListingClicked | null
   viaPanel: boolean
 }
 
 interface LastBlockClick {
   blockId: string
-  itemPosition: number | null
+  item: ListingClicked | null
 }
 
 interface PageView {
@@ -230,6 +231,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
         typePosition,
         fields: found.fields,
         flags: found.flags,
+        listings: found.listings,
         blockRules,
         geometry: measureBlock(found.element),
         removed: false,
@@ -246,7 +248,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     const geometry = measureBlock(found.element)
     const retyped = existing.type !== found.type
     const moved = existing.position !== position || existing.typePosition !== typePosition
-    const fieldsChanged = JSON.stringify(existing.fields) !== JSON.stringify(found.fields)
+    const fieldsChanged = JSON.stringify(existing.fields) !== JSON.stringify(found.fields) || JSON.stringify(existing.listings) !== JSON.stringify(found.listings)
 
     if (retyped === false && moved === false && fieldsChanged === false) {
       recordIfResized(existing, geometry)
@@ -254,7 +256,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       return
     }
 
-    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, blockRules, geometry })
+    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, listings: found.listings, blockRules, geometry })
     record(EVENTS.block, { ...blockPayload(existing), change: retyped ? 'retyped' : 'moved' })
   }
 
@@ -279,6 +281,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       ...block.fields,
       domain: resultDomain(block.fields.link ?? null, block.fields.citation ?? null),
       ...block.flags,
+      ...(block.listings === null ? {} : { listings: block.listings }),
     }
   }
 
@@ -398,7 +401,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     claimLinkClick(click, clicked.container, clicked.block.type, settings.unclaimed_block_types)
 
     if (clicked.viaPanel === false) {
-      rememberBlockClick(clicked.block.blockId, clicked.itemPosition)
+      rememberBlockClick(clicked.block.blockId, clicked.item)
     }
 
     record(EVENTS.click, { ...blockReference(clicked.block.blockId, clicked.block), click_id: click.clickId, on_link: click.onLink, ...clickParts(click, clicked) })
@@ -409,9 +412,9 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     const tracked = trackedBlockAt(click.origin)
 
     if (tracked !== null) {
-      const itemPosition = click.target === null ? null : site.itemPosition(click.target, tracked.element, tracked.block.type)
+      const item = click.target === null ? null : listingClicked(click.target, tracked.element, tracked.block.type)
 
-      return { block: tracked.block, container: tracked.element, itemPosition, viaPanel: false }
+      return { block: tracked.block, container: tracked.element, item, viaPanel: false }
     }
 
     const panelType = click.target === null ? null : site.panelBlockType(click.target)
@@ -424,7 +427,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     const opener = lastClick === null ? undefined : trackedById(lastClick.blockId)
 
     if (lastClick !== null && opener !== undefined) {
-      return { block: opener, container: doc.documentElement, itemPosition: lastClick.itemPosition, viaPanel: true }
+      return { block: opener, container: doc.documentElement, item: lastClick.item, viaPanel: true }
     }
 
     const panelBlock = [...(view?.blocks.values() ?? [])].find((block) => block.type === panelType && block.removed === false)
@@ -433,7 +436,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       return null
     }
 
-    return { block: panelBlock, container: doc.documentElement, itemPosition: null, viaPanel: true }
+    return { block: panelBlock, container: doc.documentElement, item: null, viaPanel: true }
   }
 
   function trackedById(blockId: string): TrackedBlock | undefined {
@@ -450,15 +453,28 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       return {}
     }
 
-    const parts = { link_role: site.linkRole(click.target, clicked.container, clicked.block.type), item_position: clicked.itemPosition }
+    const parts = { link_role: site.linkRole(click.target, clicked.container, clicked.block.type), item_position: clicked.item?.position ?? null, item_name: clicked.item?.name ?? null }
 
     return Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== null))
   }
 
-  function rememberBlockClick(blockId: string, itemPosition: number | null): void {
-    const earlierInSameBlock = lastBlockClick?.blockId === blockId ? lastBlockClick.itemPosition : null
+  function rememberBlockClick(blockId: string, item: ListingClicked | null): void {
+    const earlierInSameBlock = lastBlockClick?.blockId === blockId ? lastBlockClick.item : null
 
-    lastBlockClick = { blockId, itemPosition: itemPosition ?? earlierInSameBlock }
+    lastBlockClick = { blockId, item: item ?? earlierInSameBlock }
+  }
+
+  // The listing a click was in, from the block type's listing rule, or from a registered site's itemPosition when the type has no rule.
+  function listingClicked(target: Element, block: Element, blockType: string): ListingClicked | null {
+    const rule = site.blockRules().listing_rules?.[blockType]
+
+    if (rule !== undefined) {
+      return listingAt(target, block, rule)
+    }
+
+    const position = site.itemPosition(target, block, blockType)
+
+    return position === null ? null : { position, name: null }
   }
 
   function record(name: string, payload: Record<string, unknown>): Promise<void> {

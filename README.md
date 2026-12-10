@@ -94,7 +94,7 @@ searchPlugin.registerSearchSite(new ExampleSite())
 - `extractQuery(location)` gives the query, and `recordedUrlParameters()` the address parameters kept in `search_url`.
 - `labelClassPrefix()` is the start of every label class the site's rules add. Adding such a class to the page makes the module look at the page again at once. A site without a prefix does not start, and the module logs that it could not start.
 - `blockRules()` gives the block labels with their columns, the ordered block types, the fields and flags, the types that carry fields, and the heading selector.
-- `linkRole`, `itemPosition` and `panelBlockType` are optional. Without them a click records no `link_role` or `item_position`, and a click outside every block is `type: none`.
+- `linkRole`, `itemPosition` and `panelBlockType` are optional. Without them a click records no `link_role`, and a click outside every block is `type: none`. A click in a block whose type has a listing rule (see `listing_rules`) takes `item_position` and `item_name` from that rule; in other blocks, `itemPosition` gives `item_position`.
 
 The host also adds the site's host permission to its manifest, a `page_manipulation` rule block for the site's pages, and any settings under `page_events_search.sites.<identifier>`.
 
@@ -141,6 +141,7 @@ Google's rules ship as module defaults, and a study can adjust them during data 
 | `block_types` | Google's list, in `config.sample.json` | The block types in the order they are tried. The first type that matches a block gives its `type`; a block no type matches is `unknown`. A configured list replaces the default list whole, in its own order. |
 | `fields.<name>` | Google's fields, in `config.sample.json` | How a recorded field is read: `selector` (a jQuery selector for the element inside the block), `attribute` (the attribute that holds the value; without it, the element's text) and `enabled` (when `false`, the field is recorded as `null`). Only `link`, `title`, `citation`, `site_name` and `snippet` can be changed. |
 | `block_labels.<name>` | `top`, `main` and `right`, in `config.sample.json` | A label class that marks candidate blocks (`class_name`) and the `column` recorded for them. An override replaces the parts it gives, a new name adds a label (with both parts), and `enabled: false` removes one. Labels are taken in their order, new ones last. |
+| `listing_rules.<block type>` | `local_pack`, `hotel_pack`, `business_panel` and `knowledge_panel`, in `config.sample.json` | How the listings of a block type are read: `item` (a CSS selector for one listing; one that starts with `:scope` is the block itself when the block matches it), `name` (a CSS selector for the name inside a listing, or `''` for the first line of the listing's text) and `sponsored` (a CSS selector; the listing is sponsored when it, or an element inside it, matches). A configured rule replaces the default for its type, `null` removes it, and any block type can be given one. A rule that lacks one of the three, or has a selector that does not work, is ignored and logged, and the default kept. |
 | `panel` | `rex-serp-local-panel`, `local_pack` | The label class on a panel outside every block (`class_name`), and the block type a click in it counts for when no block was clicked before it (`block_type`). |
 | `result_selector` | `[data-rpos]:not(#rhs *), [data-text-ad]` | A CSS selector for one result. A labeled block that holds two or more results is recorded as one block per result (see the block record). Google's knowledge panel in `#rhs` marks its own items with `data-rpos`, so the default leaves the right column out. |
 | `fields_for_types` | `organic`, `ad` | The block types whose fields are read. Blocks of other types record their fields and `domain` as `null`. A configured list replaces the default list. |
@@ -156,7 +157,7 @@ Each block type has a `name` and any of these conditions. `has_all` must hold if
 
 A changed label class also needs the host's label rules to add it. Adding any configured label class to the page makes the module look at the page again at once, as a class with the site's prefix does.
 
-The way a link's role and a listing's `item_position` are worked out stays in code; only the texts they look for can be configured.
+The way a link's role is worked out stays in code; only the texts it looks for can be configured. Listings are read by `listing_rules`.
 
 Configuration cannot add a field or a flag: a new name is ignored and logged, and the record keeps the same keys. A field or flag override changes only the items it names. A selector can still point an existing name at any element, so code review decides which names are recorded, and the configuration decides their content.
 
@@ -192,6 +193,8 @@ A labeled block that holds two or more results, as `result_selector` defines the
 
 Google replaces an ad's title link with its `/aclk` redirect when the link is pressed. A block check after that reads the changed `link`, so the ad gets a `moved` record whose `link` is the redirect, and its `domain` comes from the displayed address only. The ad's earlier records and the click keep the advertiser's address.
 
+A block whose type has a listing rule carries `listings`: the places it shows, in page order, each `{ position, name, sponsored }`. `position` is 1-based, `name` is the listing's name or `null` when it has none, and `sponsored` says whether the listing is marked as an ad. On Google these are the businesses or other places in a local pack (in every layout: Places, Businesses and a chain's Locations), the hotels in a hotels pack, and the place of a single-place panel, including one in the right column. A local pack or hotels pack lists only its rows that hold text; a map pin is not a listing. A right-column panel that is not about a place has `listings: []`. A block whose type has no listing rule has no `listings` field. A change in the listings gives a `moved` record.
+
 On Google, types are checked in order, most specific first, and the first match wins. A sponsored listing does not make a block an ad; `contains_ads` records it. A result that rex-local-search writes in place of a local element (class `rex-local-search-collapsed`), or a block that holds one, is typed `treated_result`; when the element it replaced held an ad, it carries `data-rex-local-search-contains-ads="true"`, which Google's `contains_ads` counts. Positions are those of the page as shown, after any such change. Heading text is matched with rex-core's `:trimmedTextEquals`, whose argument is a regular expression matched against the whole text. `site_name` is found by the page's structure, because Google obfuscates its class names.
 
 ### Exposure record (`page-events-search-exposure`)
@@ -219,7 +222,7 @@ Each click on the results page makes one `page-events-search-click` record. This
 | `block_id`, `position`, `link` | The block's ID, its position on the page and its link. Absent when `type` is `none`. |
 | `on_link` | Whether the click was on a link with an address (`a[href]`). A click on a `role="link"` element, such as a panel Directions link, records `on_link: false`. |
 | `link_role` | Which part of a result the click was on, for any link, and for a Call button that is not a link. Absent otherwise. A panel Directions link (`role="link"`) records `on_link: false` and `link_role: directions`. |
-| `item_position` | The 1-based position of the local pack listing the click is in. Absent outside a local pack listing. |
+| `item_position`, `item_name` | The 1-based position and the name of the listing the click is in, as the block's `listings` give them. Absent outside a listing. |
 | `page_view_id`, `query`, `engine`, `elapsed_ms` | The results page view, its query, the site and the milliseconds since the view started. |
 
 A click outside every block, such as a click on the menu at the top right, has `type: none` and no block fields. A click inside a dialog that is not the local pack panel is also `type: none`.
@@ -241,7 +244,7 @@ The role comes from the link that encloses the click. Website, Directions, Sched
 
 #### item_position
 
-A local pack lists several businesses. `item_position` is the 1-based place of the listing a click was in, counted among the pack's listings in page order. A listing is recognized as the outermost element in the pack that holds the click and exactly one Directions link.
+A local pack lists several places. `item_position` is the 1-based place of the listing a click was in, counted among the block's listings in page order, and `item_name` is its name, the same as in the block's `listings`. A click on a part of the block outside every listing, such as More places, has neither.
 
 #### Local pack panel
 
@@ -255,7 +258,7 @@ Clicking a local pack listing opens a panel. Other blocks can open the same pane
 }
 ```
 
-A click inside the labeled panel is recorded as a click in the block last clicked in this page view, which is the block that opened it. When that block is a local pack, the click carries the `item_position` of the listing last clicked in it. A click in the panel before any block was clicked, for example when the panel was opened from the keyboard, is recorded as a click in the local pack with no `item_position`. Without the rule in the configuration, a panel click is `type: none`.
+A click inside the labeled panel is recorded as a click in the block last clicked in this page view, which is the block that opened it. When that block has listings, the click carries the `item_position` and `item_name` of the listing last clicked in it. A click in the panel before any block was clicked, for example when the panel was opened from the keyboard, is recorded as a click in the local pack with no `item_position`. Without the rule in the configuration, a panel click is `type: none`.
 
 ## The page view on the page
 
@@ -288,7 +291,8 @@ Lines start with `[rex-page-events-search]`.
 - A panel click with no block clicked first counts for the local pack and has no `item_position`.
 - A panel click counts for the block last clicked, even if the panel was opened some other way after that click.
 - A click is not seen by either module when a page listener on `window` that runs first stops the event.
-- A listing is found by its Directions link. A listing without one has no `item_position`.
+- A listing is marked sponsored by the selector in its rule, `[data-is-ad]` on Google. A sponsored listing Google marks some other way is recorded as `sponsored: false`.
+- A listing's name comes from its name selector, or from the first line of its text when the selector is empty or finds no text. A row with no text at all is not a listing.
 - A link inside a shadow root is not seen as a link.
 - Exposure is reported in steps of `visibility_step`, and changes within `coalesce_ms` become one record, so a block that passes the screen faster than that may get fewer records.
 - The sticky header is found by sampling three points along the top edge of the viewport. Something pinned there that is narrower than half the viewport, or that reaches the middle of the viewport or lower, is not counted as a header.
@@ -304,7 +308,7 @@ npx playwright install chromium
 npm test
 ```
 
-`npm test` builds the test extension in `tests/extension/` and runs the specs in `tests/specs/` against saved Google pages in `tests/fixtures/`, served with every other request blocked. `npm run build` type-checks the source, and `npm run lint` lints it. Tests run one at a time, because each starts its own browser with the test extension installed.
+`npm test` builds the test extension in `tests/extension/` and runs the specs in `tests/specs/` against saved Google pages in `tests/fixtures/`, served with every other request blocked. The pages in `tests/fixtures/listings/` cover the place layouts, each with a `.listings.json` file of the listings it should give; their README says where each page came from. `npm run build` type-checks the source, and `npm run lint` lints it. Tests run one at a time, because each starts its own browser with the test extension installed.
 
 ## License
 

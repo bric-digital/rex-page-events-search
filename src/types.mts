@@ -33,6 +33,7 @@ export interface REXPageEventsSearchSiteRuleOverrides {
   link_texts?: Partial<LinkTexts>,
   result_selector?: string,
   fields_for_types?: string[],
+  listing_rules?: Record<string, ListingRule | null>,
 }
 
 export interface FieldOverride {

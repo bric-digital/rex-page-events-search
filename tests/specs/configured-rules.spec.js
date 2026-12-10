@@ -312,6 +312,57 @@ async function panelClick(context, extensionId, serviceWorker, google) {
   return (await searchEvents(serviceWorker, 'click')).at(-1)
 }
 
+const PACK_ONLY = `<!doctype html><body><div id="rcnt">
+  <div id="pack"><h2>Places</h2><a href="/search?q=gyms&amp;udm=local">More places</a><div>${listing(1)}${listing(2)}</div></div>
+  <div id="center_col"></div></div></body>`
+
+test('a configured listing rule for a new type adds listings', async ({ context, extensionId, serviceWorker }) => {
+  const google = { listing_rules: { organic: { item: 'h3', name: 'h3', sponsored: '[data-none]' } } }
+  const block = await blockWithGoogleEntry(context, extensionId, serviceWorker, google, RESULTS(organic('Alpha')))
+
+  expect([block.type, block.listings]).toEqual(['organic', [{ position: 1, name: 'Alpha', sponsored: false }]])
+})
+
+test('a null listing rule removes the default', async ({ context, extensionId, serviceWorker }) => {
+  const block = await blockWithGoogleEntry(context, extensionId, serviceWorker, { listing_rules: { local_pack: null } }, PACK_ONLY)
+
+  expect(block.type).toBe('local_pack')
+  expect(block).not.toHaveProperty('listings')
+})
+
+test('without a listing override the pack has its listings (control)', async ({ context, extensionId, serviceWorker }) => {
+  const block = await blockWithGoogleEntry(context, extensionId, serviceWorker, {}, PACK_ONLY)
+
+  expect(block.listings.map((listing) => listing.name)).toEqual(['Gym 1', 'Gym 2'])
+})
+
+test('an unusable listing rule keeps the default and logs a warning', async ({ context, extensionId, serviceWorker }) => {
+  const warnings = watchWarnings(context)
+  const block = await blockWithGoogleEntry(context, extensionId, serviceWorker, { listing_rules: { local_pack: { item: '[' } } }, PACK_ONLY)
+
+  expect(block.listings.map((listing) => listing.name)).toEqual(['Gym 1', 'Gym 2'])
+  expect(warnings.filter((text) => text.startsWith('[rex-page-events-search] listing_rules.local_pack is ignored'))).toHaveLength(1)
+})
+
+test('the sample configuration\'s listing rules equal the module\'s default listing rules', async ({ context, extensionId, serviceWorker }) => {
+  await openTestHome(context, extensionId)
+  await openSearch(context, RESULTS(organic('Alpha')), 'default rules')
+  await expect.poll(async () => (await foundTypes(serviceWorker)).length, { timeout: 15000 }).toBe(1)
+
+  const defaultRules = await serviceWorker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'https://www.google.com/*' })
+    const [injection] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => self.rexPageEventsSearchPlugin.sites[0].blockRules().listing_rules,
+    })
+
+    return injection.result
+  })
+
+  expect(Object.keys(defaultRules)).toHaveLength(4)
+  expect((await sampleGoogleEntry()).listing_rules).toEqual(defaultRules)
+})
+
 test('a panel override counts panel clicks for the last block clicked', async ({ context, extensionId, serviceWorker }) => {
   const click = await panelClick(context, extensionId, serviceWorker, { panel: { class_name: 'search-panel' } })
 

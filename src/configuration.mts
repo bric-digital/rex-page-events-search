@@ -91,6 +91,12 @@ const SITE_DETAILS = {
   geometry_step_px: 'Number, optional. A block whose box moves or changes size by at least this many pixels is recorded again as resized. Default 10.',
 }
 
+const LISTING_RULE_DETAILS = {
+  item: 'String. A CSS selector for one listing inside the block, such as a place in a local pack. One that starts with :scope is the block itself when the block matches it. A configured rule replaces the default for its block type, null removes it, and any block type can be given one. Read only from a site\'s own entry.',
+  name: 'String. A CSS selector for the name inside a listing; empty means the first line of the listing\'s text.',
+  sponsored: 'String. A CSS selector; the listing is sponsored when it, or an element inside it, matches it.',
+}
+
 const FIELD_DETAILS = {
   selector: 'String, optional. A jQuery selector for the element inside the block that holds the value.',
   enabled: 'Boolean, optional. When false the field is recorded as null. Default true.',
@@ -137,6 +143,12 @@ const RULE_DETAILS = {
     top: LABEL_DETAILS,
     main: LABEL_DETAILS,
     right: LABEL_DETAILS,
+  },
+  listing_rules: {
+    local_pack: LISTING_RULE_DETAILS,
+    hotel_pack: LISTING_RULE_DETAILS,
+    business_panel: LISTING_RULE_DETAILS,
+    knowledge_panel: LISTING_RULE_DETAILS,
   },
   panel: {
     class_name: 'String, optional. The label class the host\'s rules add to a panel outside every block. Default rex-serp-local-panel.',

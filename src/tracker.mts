@@ -56,6 +56,7 @@ interface PageView {
   query: string
   startedAtMs: number
   blocks: Map<Element, TrackedBlock>
+  blocksFound: number
 }
 
 export function startSearchPageRecording(settings: SearchSettings, site: SearchSite, send: SendEvent, watchLabels: (listener: () => void) => void, win: Window = window): void {
@@ -108,7 +109,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
   function beginPageView(startReason: StartReason): void {
     endPageView(startReason === 'query_change')
 
-    view = { pageViewId: crypto.randomUUID(), query: site.extractQuery(win.location), startedAtMs: win.performance.now(), blocks: new Map() }
+    view = { pageViewId: crypto.randomUUID(), query: site.extractQuery(win.location), startedAtMs: win.performance.now(), blocks: new Map(), blocksFound: 0 }
     sawBlockLabels = false
     lastBlockClick = null
 
@@ -201,10 +202,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       const isPresent = present.has(element)
 
       if (isPresent === false && block.removed === false) {
-        block.removed = true
-        visibility.unwatch(element)
-        blockSizes.unobserve(element)
-        record(EVENTS.block, { ...blockPayload(block), change: 'removed' })
+        endBlock(element, block)
       } else if (isPresent === true && block.removed === true) {
         block.removed = false
         block.geometry = measureBlock(element)
@@ -215,6 +213,13 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     }
   }
 
+  function endBlock(element: Element, block: TrackedBlock): void {
+    block.removed = true
+    visibility.unwatch(element)
+    blockSizes.unobserve(element)
+    record(EVENTS.block, { ...blockPayload(block), change: 'removed' })
+  }
+
   function trackFoundBlock(found: FoundBlock, position: number, typePosition: number, blockRules: BlockRulesSource): void {
     if (view === null) {
       return
@@ -222,9 +227,15 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
 
     const existing = view.blocks.get(found.element)
 
-    if (existing === undefined) {
+    if (existing !== undefined && existing.type !== found.type) {
+      endBlock(found.element, existing)
+    }
+
+    if (existing === undefined || existing.type !== found.type) {
+      view.blocksFound += 1
+
       const block: TrackedBlock = {
-        blockId: `b${view.blocks.size + 1}`,
+        blockId: `b${view.blocksFound}`,
         type: found.type,
         column: found.column,
         position,
@@ -246,18 +257,17 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     }
 
     const geometry = measureBlock(found.element)
-    const retyped = existing.type !== found.type
     const moved = existing.position !== position || existing.typePosition !== typePosition
     const fieldsChanged = JSON.stringify(existing.fields) !== JSON.stringify(found.fields) || JSON.stringify(existing.listings) !== JSON.stringify(found.listings)
 
-    if (retyped === false && moved === false && fieldsChanged === false) {
+    if (moved === false && fieldsChanged === false) {
       recordIfResized(existing, geometry)
 
       return
     }
 
-    Object.assign(existing, { type: found.type, position, typePosition, fields: found.fields, flags: found.flags, listings: found.listings, blockRules, geometry })
-    record(EVENTS.block, { ...blockPayload(existing), change: retyped ? 'retyped' : 'moved' })
+    Object.assign(existing, { position, typePosition, fields: found.fields, flags: found.flags, listings: found.listings, blockRules, geometry })
+    record(EVENTS.block, { ...blockPayload(existing), change: 'moved' })
   }
 
   function recordIfResized(block: TrackedBlock, geometry: BlockGeometry): void {

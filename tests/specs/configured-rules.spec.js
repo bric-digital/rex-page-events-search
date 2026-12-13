@@ -371,7 +371,7 @@ test('the sample configuration\'s listing rules equal the module\'s default list
     return injection.result
   })
 
-  expect(Object.keys(defaultRules)).toHaveLength(4)
+  expect(Object.keys(defaultRules)).toHaveLength(5)
   expect((await sampleGoogleEntry()).listing_rules).toEqual(defaultRules)
 })
 
@@ -526,6 +526,14 @@ test('a configured fields_for_types of organic only records ad fields as null', 
   const block = await blockWithGoogleEntry(context, extensionId, serviceWorker, { fields_for_types: ['organic'] }, ONE_AD)
 
   expect([block.type, block.title]).toEqual(['ad', null])
+})
+
+test('a button_text_types that is not a list of names is ignored and logs a warning', async ({ context, extensionId, serviceWorker }) => {
+  const warnings = watchWarnings(context)
+
+  await blockWithGoogleEntry(context, extensionId, serviceWorker, { button_text_types: 'ai_overview' }, RESULTS(organic('Alpha')))
+
+  expect(warnings.filter((text) => text.startsWith('[rex-page-events-search] button_text_types is ignored'))).toHaveLength(1)
 })
 
 test('a fields_for_types that is not a list of names keeps the default and logs a warning', async ({ context, extensionId, serviceWorker }) => {

@@ -1,4 +1,4 @@
-import { listingAt, type FoundBlock } from './blocks.mjs'
+import { listingAt, textOutsideDialogs, type FoundBlock } from './blocks.mjs'
 import { claimLinkClick } from './claims.mjs'
 import { type BlockClick, watchClicks } from './clicks.mjs'
 import { resultDomain } from './domain.mjs'
@@ -457,15 +457,39 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     return [...view.blocks.values()].find((block) => block.blockId === blockId)
   }
 
-  // The link_role and item_position of a click, left out when they do not apply.
+  // The link_role, listing and button text of a click, left out when they do not apply.
   function clickParts(click: BlockClick, clicked: ClickedBlock): Record<string, unknown> {
     if (click.target === null) {
       return {}
     }
 
-    const parts = { link_role: site.linkRole(click.target, clicked.container, clicked.block.type), item_position: clicked.item?.position ?? null, item_name: clicked.item?.name ?? null }
+    const parts = {
+      link_role: site.linkRole(click.target, clicked.container, clicked.block.type),
+      item_position: clicked.item?.position ?? null,
+      item_name: clicked.item?.name ?? null,
+      button_text: buttonText(click, clicked),
+    }
 
     return Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== null))
+  }
+
+  // The text of the button a click is on, for a click off every link in a block type listed in button_text_types.
+  function buttonText(click: BlockClick, clicked: ClickedBlock): string | null {
+    const types = site.blockRules().button_text_types ?? []
+
+    if (click.onLink === true || click.target === null || types.includes(clicked.block.type) === false) {
+      return null
+    }
+
+    const button = click.target.closest('[role="button"]')
+
+    if (button === null || clicked.container.contains(button) === false) {
+      return null
+    }
+
+    const text = textOutsideDialogs(button)
+
+    return text === '' ? null : text
   }
 
   function rememberBlockClick(blockId: string, item: ListingClicked | null): void {

@@ -568,3 +568,30 @@ test('a panel click carries the block_id of the pack whose listing was clicked, 
   expect([click.type, click.block_id, click.item_position]).toEqual(['local_pack', 'b2', 2])
   expect(listingClick.block_id).toBe('b2')
 })
+
+const OVERVIEW_WITH_BUTTONS = `<!doctype html><body><div id="rcnt">
+  <div><div role="heading">AI Overview</div><p>Try <strong><u><span role="button" id="alpha-button">Alpha</span></u></strong> or <a id="beta-link" href="/goto?beta"><span role="button">Beta</span></a>.</p></div>
+  <div id="center_col"><div id="rso"><div data-rpos="1"><a href="/goto?Gamma"><h3>Gamma</h3></a><cite>https://gamma.example › page</cite><span role="button" id="gamma-button">Delta</span></div></div></div>
+</div></body>`
+
+test('a click on a button in an AI Overview records the button text, and a link click does not', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openClickPage(context, extensionId, serviceWorker, null, OVERVIEW_WITH_BUTTONS)
+
+  await page.locator('#alpha-button').click()
+  await page.locator('#beta-link').click()
+  const clicks = await settledSearchClicks(serviceWorker, 2)
+
+  expect([clicks[0].type, clicks[0].on_link, clicks[0].button_text]).toEqual(['ai_overview', false, 'Alpha'])
+  expect(clicks[1].type).toBe('ai_overview')
+  expect(clicks[1]).not.toHaveProperty('button_text')
+})
+
+test('a button click in a block type not listed for button text records none', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openClickPage(context, extensionId, serviceWorker, null, OVERVIEW_WITH_BUTTONS)
+
+  await page.locator('#gamma-button').click()
+  const [click] = await settledSearchClicks(serviceWorker, 1)
+
+  expect(click.type).toBe('organic')
+  expect(click).not.toHaveProperty('button_text')
+})

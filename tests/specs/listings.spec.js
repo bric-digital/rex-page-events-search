@@ -245,3 +245,16 @@ test('a listing with a name of its own does not take the page title', async ({ c
 
   await expect.poll(async () => (await foundBlocks(serviceWorker)).find((block) => block.type === 'knowledge_panel')?.listings, { timeout: 15000 }).toEqual([{ position: 1, name: 'Alpha', sponsored: false }])
 })
+
+test('an AI Overview records its place cards as listings', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openListingPage(context, extensionId, serviceWorker, 'ai-overview-places')
+  const overview = await blockOfType(serviceWorker, 'ai_overview')
+
+  expect(overview.listings.length).toBeGreaterThan(1)
+  expect(overview.listings.every((listing) => listing.name !== null)).toBe(true)
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.locator('a[href*="/maps/dir/"]').nth(1).dispatchEvent('click')
+  const [click] = await clicksAfter(page, serviceWorker, 1)
+
+  expect([click.type, click.item_position, click.item_name]).toEqual(['ai_overview', 2, overview.listings[1].name])
+})

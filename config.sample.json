@@ -136,6 +136,9 @@
           "organic",
           "ad"
         ],
+        "button_text_types": [
+          "ai_overview"
+        ],
         "listing_rules": {
           "local_pack": {
             "item": "[data-record-click-time], div[data-content-id]",
@@ -159,6 +162,12 @@
             "item": ":scope:has(a[href*=\"/maps/place/\"], a[href*=\"/maps/reviews/\"])",
             "name": "[data-attrid=\"title\"]",
             "page_name": "[role=\"heading\"][data-attrid=\"title\"]",
+            "sponsored": "[data-is-ad]"
+          },
+          "ai_overview": {
+            "item": "[role=\"listitem\"]:has(a[href*=\"/maps/dir/\"])",
+            "name": "",
+            "page_name": "",
             "sponsored": "[data-is-ad]"
           }
         },

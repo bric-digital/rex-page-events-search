@@ -44,11 +44,13 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     snippet: { selector: '[data-sncf="1"]' },
   },
   fields_for_types: ['organic', 'ad'],
+  button_text_types: ['ai_overview'],
   listing_rules: {
     local_pack: { item: '[data-record-click-time], div[data-content-id]', name: '[role="heading"]', page_name: '', sponsored: '[data-is-ad]' },
     hotel_pack: { item: 'a[data-lat][data-index]', name: '', page_name: '', sponsored: '[data-is-ad]' },
     business_panel: { item: ':scope:has([data-attrid="title"])', name: '[data-attrid="title"]', page_name: '', sponsored: '[data-is-ad]' },
     knowledge_panel: { item: ':scope:has(a[href*="/maps/place/"], a[href*="/maps/reviews/"])', name: '[data-attrid="title"]', page_name: '[role="heading"][data-attrid="title"]', sponsored: '[data-is-ad]' },
+    ai_overview: { item: '[role="listitem"]:has(a[href*="/maps/dir/"])', name: '', page_name: '', sponsored: '[data-is-ad]' },
   },
   flags: {
     contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], a[href*="/aclk?"], [data-rex-local-search-contains-ads="true"]',

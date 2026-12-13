@@ -130,6 +130,7 @@ const RULE_DETAILS = {
   block_types: 'Array, optional. The block types in the order they are tried; the first match types a block. Each item has a name and any of has, has_all and is (CSS selectors) and first_heading and any_heading (jQuery selectors on headings). A configured list replaces the default list whole. Read only from a site\'s own entry. Default: the site\'s block types, listed in config.sample.json.',
   result_selector: 'String, optional. A CSS selector for one result. A labeled block that holds two or more results is recorded as one block per result. Read only from a site\'s own entry. Default [data-rpos]:not(#rhs *), [data-text-ad].',
   fields_for_types: 'Array of strings, optional. The block types whose fields are read; other types record their fields as null. A configured list replaces the default list. Read only from a site\'s own entry. Default ["organic", "ad"].',
+  button_text_types: 'Array of strings, optional. The block types where a click on a button that is not a link records the button\'s text as button_text. A configured list replaces the default list. Read only from a site\'s own entry. Default ["ai_overview"].',
   fields: {
     link: LINK_FIELD_DETAILS,
     title: FIELD_DETAILS,
@@ -150,6 +151,7 @@ const RULE_DETAILS = {
     hotel_pack: LISTING_RULE_DETAILS,
     business_panel: LISTING_RULE_DETAILS,
     knowledge_panel: LISTING_RULE_DETAILS,
+    ai_overview: LISTING_RULE_DETAILS,
   },
   panel: {
     class_name: 'String, optional. The label class the host\'s rules add to a panel outside every block. Default rex-serp-local-panel.',

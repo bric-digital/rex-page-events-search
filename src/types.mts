@@ -33,6 +33,7 @@ export interface REXPageEventsSearchSiteRuleOverrides {
   link_texts?: Partial<LinkTexts>,
   result_selector?: string,
   fields_for_types?: string[],
+  button_text_types?: string[],
   listing_rules?: Record<string, ListingRule | null>,
 }
 
@@ -96,6 +97,7 @@ export interface BlockRules {
   types: BlockType[],
   fields: Record<string, FieldRule>,
   fields_for_types: string[],
+  button_text_types?: string[],
   flags: Record<string, string>,
   heading_selector: string,
   result_selector?: string,

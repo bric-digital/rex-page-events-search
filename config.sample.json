@@ -138,7 +138,7 @@
         ],
         "listing_rules": {
           "local_pack": {
-            "item": "[data-record-click-time]",
+            "item": "[data-record-click-time], div[data-content-id]",
             "name": "[role=\"heading\"]",
             "sponsored": "[data-is-ad]"
           },

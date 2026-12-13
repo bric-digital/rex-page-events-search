@@ -141,13 +141,24 @@ export function listingAt(target: Element, block: Element, rule: ListingRule): L
 
 function listingName(listing: Element, nameSelector: string): string | null {
   const named = nameSelector === '' ? null : listing.querySelector(nameSelector)
-  const text = named?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+  const text = named === null ? '' : textOutsideDialogs(named)
 
   if (text !== '') {
     return text
   }
 
   return firstTextLine(listing)
+}
+
+// The element's text, leaving out every dialog inside it.
+export function textOutsideDialogs(element: Element): string {
+  const copy = element.cloneNode(true) as Element
+
+  for (const dialog of copy.querySelectorAll('[role="dialog"]')) {
+    dialog.remove()
+  }
+
+  return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
 function firstTextLine(element: Element): string | null {

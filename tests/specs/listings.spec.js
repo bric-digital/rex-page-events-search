@@ -182,3 +182,40 @@ test('the listing rule gives each Directions link the position of its listing', 
     await page.close()
   }
 })
+
+test('a local pack whose listings are content-id blocks records them', async ({ context, extensionId, serviceWorker }) => {
+  for (const name of ['pizza-near-me-content-id', 'plumbers-near-me-content-id', 'starbucks-near-me-content-id']) {
+    await clearRecordedEvents(serviceWorker)
+    const page = await openListingPage(context, extensionId, serviceWorker, name)
+    const pack = await blockOfType(serviceWorker, 'local_pack')
+
+    expect(pack.listings.length).toBe(3)
+    expect(pack.listings.every((listing) => listing.name !== null && listing.sponsored === false)).toBe(true)
+    await page.close()
+  }
+})
+
+test('a click in a content-id listing records its position and name', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openListingPage(context, extensionId, serviceWorker, 'pizza-near-me-content-id')
+  const pack = await blockOfType(serviceWorker, 'local_pack')
+
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.locator('div[data-content-id]').nth(1).locator('[role="heading"]').first().dispatchEvent('click')
+  const [click] = await clicksAfter(page, serviceWorker, 1)
+
+  expect([click.type, click.item_position, click.item_name]).toEqual(['local_pack', 2, pack.listings[1].name])
+})
+
+test('a listing name leaves out the ad menu inside its heading', async ({ context, extensionId, serviceWorker }) => {
+  const sponsoredRow = '<div data-record-click-time="1" data-is-ad="1"><a href="/maps/place/Beta"><div role="heading">Beta<div role="dialog"><span role="heading">Menu Title</span></div></div></a><div>4.5 stars</div></div>'
+
+  await openTestHome(context, extensionId)
+  const page = await openSearch(context, PACK_PAGE(`${PACK_ROW('Alpha')}${sponsoredRow}`), 'pizza')
+
+  await expect.poll(async () => (await blockOfType(serviceWorker, 'local_pack'))?.listings.map((listing) => [listing.name, listing.sponsored]), { timeout: 15000 }).toEqual([['Alpha', false], ['Beta', true]])
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.locator('[data-is-ad] [role="heading"]').first().dispatchEvent('click')
+  const [click] = await clicksAfter(page, serviceWorker, 1)
+
+  expect(click.item_name).toBe('Beta')
+})

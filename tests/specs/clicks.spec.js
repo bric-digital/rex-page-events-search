@@ -595,3 +595,27 @@ test('a button click in a block type not listed for button text records none', a
   expect(click.type).toBe('organic')
   expect(click).not.toHaveProperty('button_text')
 })
+
+test('a panel click after an AI Overview click records no button text', async ({ context, extensionId, serviceWorker }) => {
+  const panel = '<div role="dialog" class="rex-serp-local-panel"><span role="button" id="panel-hours">Hours and more</span></div>'
+  const page = await openClickPage(context, extensionId, serviceWorker, null, OVERVIEW_WITH_BUTTONS.replace('</body>', `${panel}</body>`))
+
+  await page.locator('#alpha-button').click()
+  await page.locator('#panel-hours').click()
+  const clicks = await settledSearchClicks(serviceWorker, 2)
+
+  expect(clicks.map((click) => click.type)).toEqual(['ai_overview', 'ai_overview'])
+  expect(clicks[0].button_text).toBe('Alpha')
+  expect(clicks[1]).not.toHaveProperty('button_text')
+})
+
+test('a click on a place card that is a button records its listing, not the card text', async ({ context, extensionId, serviceWorker }) => {
+  const card = '<div role="listitem"><div role="button" id="card-body"><div>Epsilon</div><div>4.5</div><div>12 Main St</div><a href="https://www.google.com/maps/dir//12+Main">Directions</a></div></div>'
+  const page = await openClickPage(context, extensionId, serviceWorker, null, OVERVIEW_WITH_BUTTONS.replace('</p></div>', `</p>${card}</div>`))
+
+  await page.locator('#card-body div').nth(1).click()
+  const [click] = await settledSearchClicks(serviceWorker, 1)
+
+  expect([click.type, click.item_name]).toEqual(['ai_overview', 'Epsilon'])
+  expect(click).not.toHaveProperty('button_text')
+})

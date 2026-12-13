@@ -473,11 +473,15 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
     return Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== null))
   }
 
-  // The text of the button a click is on, for a click off every link in a block type listed in button_text_types.
+  // The text of the button a click is on, for a click off every link and every listing, inside a block of a type listed in button_text_types.
   function buttonText(click: BlockClick, clicked: ClickedBlock): string | null {
     const types = site.blockRules().button_text_types ?? []
 
-    if (click.onLink === true || click.target === null || types.includes(clicked.block.type) === false) {
+    if (click.onLink === true || click.target === null || clicked.viaPanel === true || clicked.item !== null) {
+      return null
+    }
+
+    if (types.includes(clicked.block.type) === false) {
       return null
     }
 

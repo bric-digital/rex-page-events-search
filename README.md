@@ -224,7 +224,7 @@ Each click on the results page makes one `page-events-search-click` record. This
 | `on_link` | Whether the click was on a link with an address (`a[href]`). A click on a `role="link"` element, such as a panel Directions link, records `on_link: false`. |
 | `link_role` | Which part of a result the click was on, for any link, and for a Call button that is not a link. Absent otherwise. A panel Directions link (`role="link"`) records `on_link: false` and `link_role: directions`. |
 | `item_position`, `item_name` | The 1-based position and the name of the listing the click is in, as the block's `listings` give them. Absent outside a listing. |
-| `button_text` | The text of the button (`role="button"`) the click is on, in a block type listed in `button_text_types` (by default `ai_overview`, where a business named in the answer's text is a button). Absent for a click on a link, off every button, or in another block type. |
+| `button_text` | The text of the button (`role="button"`) the click is on, in a block type listed in `button_text_types` (by default `ai_overview`, where a business named in the answer's text is a button). Absent for a click on a link, off every button, inside a listing (which `item_name` names), in the local pack panel, or in another block type. |
 | `page_view_id`, `query`, `engine`, `elapsed_ms` | The results page view, its query, the site and the milliseconds since the view started. |
 
 A click outside every block, such as a click on the menu at the top right, has `type: none` and no block fields. A click inside a dialog that is not the local pack panel is also `type: none`.

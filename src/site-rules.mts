@@ -81,7 +81,7 @@ function configuredListingRules(defaults: Record<string, ListingRule>, configure
     } else if (isUsableListingRule(rule)) {
       rules[blockType] = rule
     } else {
-      warnIgnored(`listing_rules.${blockType} is ignored and its default kept: it takes item, name and sponsored, each a working CSS selector (name may be empty)`)
+      warnIgnored(`listing_rules.${blockType} is ignored and its default kept: it takes item, name, sponsored and an optional page_name, each a working CSS selector (name and page_name may be empty)`)
     }
   }
 
@@ -93,9 +93,10 @@ function isUsableListingRule(rule: unknown): rule is ListingRule {
     return false
   }
 
-  return hasOnlyKeys(rule, ['item', 'name', 'sponsored'])
+  return hasOnlyKeys(rule, ['item', 'name', 'page_name', 'sponsored'])
     && isUsableNativeSelector(rule.item)
     && (rule.name === '' || isUsableNativeSelector(rule.name))
+    && (rule.page_name === undefined || rule.page_name === '' || isUsableNativeSelector(rule.page_name))
     && isUsableNativeSelector(rule.sponsored)
 }
 

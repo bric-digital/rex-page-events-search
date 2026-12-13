@@ -109,7 +109,7 @@ function describe({ element, column }: Candidate, rules: BlockRules): FoundBlock
 function readListings(block: Element, rule: ListingRule): Listing[] {
   return listingElements(block, rule).map((listing, index) => ({
     position: index + 1,
-    name: listingName(listing, rule.name),
+    name: listingName(listing, rule),
     sponsored: listing.matches(rule.sponsored) || listing.querySelector(rule.sponsored) !== null,
   }))
 }
@@ -136,25 +136,40 @@ export function listingAt(target: Element, block: Element, rule: ListingRule): L
     return null
   }
 
-  return { position: index + 1, name: listingName(listings[index], rule.name) }
+  return { position: index + 1, name: listingName(listings[index], rule) }
 }
 
-function listingName(listing: Element, nameSelector: string): string | null {
-  const named = nameSelector === '' ? null : listing.querySelector(nameSelector)
-  const text = named === null ? '' : textOutsideDialogs(named)
+function listingName(listing: Element, rule: ListingRule): string | null {
+  const ownName = selectedText(listing, rule.name)
 
-  if (text !== '') {
-    return text
+  if (ownName !== '') {
+    return ownName
+  }
+
+  const pageName = selectedText(listing.ownerDocument, rule.page_name ?? '')
+
+  if (pageName !== '') {
+    return pageName
   }
 
   return firstTextLine(listing)
+}
+
+function selectedText(scope: ParentNode, selector: string): string {
+  const selected = selector === '' ? null : scope.querySelector(selector)
+
+  if (selected === null) {
+    return ''
+  }
+
+  return textOutsideDialogs(selected)
 }
 
 // The element's text, leaving out every dialog inside it.
 export function textOutsideDialogs(element: Element): string {
   const copy = element.cloneNode(true) as Element
 
-  for (const dialog of copy.querySelectorAll('[role="dialog"]')) {
+  for (const dialog of Array.from(copy.querySelectorAll('[role="dialog"]'))) {
     dialog.remove()
   }
 

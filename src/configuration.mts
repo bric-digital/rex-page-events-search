@@ -94,6 +94,7 @@ const SITE_DETAILS = {
 const LISTING_RULE_DETAILS = {
   item: 'String. A CSS selector for one listing inside the block, such as a place in a local pack. One that starts with :scope is the block itself when the block matches it. A configured rule replaces the default for its block type, null removes it, and any block type can be given one. Read only from a site\'s own entry.',
   name: 'String. A CSS selector for the name inside a listing; empty means the first line of the listing\'s text.',
+  page_name: 'String, optional. A CSS selector read from the whole page when name finds no text in the listing, such as a place\'s title above a panel; empty or absent means none.',
   sponsored: 'String. A CSS selector; the listing is sponsored when it, or an element inside it, matches it.',
 }
 

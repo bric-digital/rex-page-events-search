@@ -106,6 +106,7 @@ export interface BlockRules {
 export interface ListingRule {
   item: string,
   name: string,
+  page_name?: string,
   sponsored: string,
 }
 

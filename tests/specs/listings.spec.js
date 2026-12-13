@@ -219,3 +219,29 @@ test('a listing name leaves out the ad menu inside its heading', async ({ contex
 
   expect(click.item_name).toBe('Beta')
 })
+
+test('a place panel in the right column names the place from the page title', async ({ context, extensionId, serviceWorker }) => {
+  for (const name of ['place-panel-restaurant', 'place-panel-landmark']) {
+    await clearRecordedEvents(serviceWorker)
+    const page = await openListingPage(context, extensionId, serviceWorker, name)
+    const title = (await page.locator('[role="heading"][data-attrid="title"]').first().textContent()).replace(/\s+/g, ' ').trim()
+    const panel = await blockOfType(serviceWorker, 'knowledge_panel')
+
+    expect(panel.listings).toEqual([{ position: 1, name: title, sponsored: false }])
+    await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+    await page.locator('#rhs').getByText('Website', { exact: true }).first().dispatchEvent('click')
+    const [click] = await clicksAfter(page, serviceWorker, 1)
+
+    expect([click.type, click.item_position, click.item_name]).toEqual(['knowledge_panel', 1, title])
+    await page.close()
+  }
+})
+
+test('a listing with a name of its own does not take the page title', async ({ context, extensionId, serviceWorker }) => {
+  const html = '<!doctype html><body><div role="heading" data-attrid="title">Beta</div><div id="rcnt"><div id="center_col"><div id="rso"><div data-rpos="1"><a href="/goto?a"><h3>Gamma</h3></a><cite>https://gamma.example</cite></div></div></div><div id="rhs"><div data-attrid="title">Alpha</div><a href="/maps/place/Alpha">Directions</a></div></div></body>'
+
+  await openTestHome(context, extensionId)
+  await openSearch(context, html, 'alpha')
+
+  await expect.poll(async () => (await foundBlocks(serviceWorker)).find((block) => block.type === 'knowledge_panel')?.listings, { timeout: 15000 }).toEqual([{ position: 1, name: 'Alpha', sponsored: false }])
+})

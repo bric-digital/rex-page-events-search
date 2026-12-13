@@ -345,6 +345,17 @@ test('an unusable listing rule keeps the default and logs a warning', async ({ c
   expect(warnings.filter((text) => text.startsWith('[rex-page-events-search] listing_rules.local_pack is ignored'))).toHaveLength(1)
 })
 
+const PLACE_PANEL_ONLY = '<!doctype html><body><div role="heading" data-attrid="title">Alpha Place</div><div id="rcnt"><div id="center_col"></div><div id="rhs"><a href="/maps/reviews/alpha">Reviews</a><a href="/goto?url=alpha">Website</a></div></div></body>'
+
+test('a listing rule with an unusable page_name keeps the default and logs a warning', async ({ context, extensionId, serviceWorker }) => {
+  const warnings = watchWarnings(context)
+  const rule = { item: ':scope', name: '[data-attrid="title"]', page_name: '[[', sponsored: '[data-is-ad]' }
+  const block = await blockWithGoogleEntry(context, extensionId, serviceWorker, { listing_rules: { knowledge_panel: rule } }, PLACE_PANEL_ONLY)
+
+  expect([block.type, block.listings]).toEqual(['knowledge_panel', [{ position: 1, name: 'Alpha Place', sponsored: false }]])
+  expect(warnings.filter((text) => text.startsWith('[rex-page-events-search] listing_rules.knowledge_panel is ignored'))).toHaveLength(1)
+})
+
 test('the sample configuration\'s listing rules equal the module\'s default listing rules', async ({ context, extensionId, serviceWorker }) => {
   await openTestHome(context, extensionId)
   await openSearch(context, RESULTS(organic('Alpha')), 'default rules')

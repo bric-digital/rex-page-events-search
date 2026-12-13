@@ -45,10 +45,10 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
   },
   fields_for_types: ['organic', 'ad'],
   listing_rules: {
-    local_pack: { item: '[data-record-click-time], div[data-content-id]', name: '[role="heading"]', sponsored: '[data-is-ad]' },
-    hotel_pack: { item: 'a[data-lat][data-index]', name: '', sponsored: '[data-is-ad]' },
-    business_panel: { item: ':scope:has([data-attrid="title"])', name: '[data-attrid="title"]', sponsored: '[data-is-ad]' },
-    knowledge_panel: { item: ':scope:has(a[href*="/maps/place/"])', name: '[data-attrid="title"]', sponsored: '[data-is-ad]' },
+    local_pack: { item: '[data-record-click-time], div[data-content-id]', name: '[role="heading"]', page_name: '', sponsored: '[data-is-ad]' },
+    hotel_pack: { item: 'a[data-lat][data-index]', name: '', page_name: '', sponsored: '[data-is-ad]' },
+    business_panel: { item: ':scope:has([data-attrid="title"])', name: '[data-attrid="title"]', page_name: '', sponsored: '[data-is-ad]' },
+    knowledge_panel: { item: ':scope:has(a[href*="/maps/place/"], a[href*="/maps/reviews/"])', name: '[data-attrid="title"]', page_name: '[role="heading"][data-attrid="title"]', sponsored: '[data-is-ad]' },
   },
   flags: {
     contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], a[href*="/aclk?"], [data-rex-local-search-contains-ads="true"]',

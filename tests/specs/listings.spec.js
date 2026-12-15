@@ -206,6 +206,29 @@ test('a click in a content-id listing records its position and name', async ({ c
   expect([click.type, click.item_position, click.item_name]).toEqual(['local_pack', 2, pack.listings[1].name])
 })
 
+const CONTENT_ID_ROW = (name) => `<div><div data-content-id="row-${name}"><a href="/searchviewer/10"></a><div role="heading">${name}</div><div>4.5 stars</div></div></div>`
+const OPENED_PLACE = (name) => `<article><div><div data-content-id="opened-0"><a href="/searchviewer/10"></a><span role="heading">${name}</span><div>4.5 stars</div></div></div></article>`
+
+for (const [layout, row] of [['click-time', PACK_ROW], ['content-id', CONTENT_ID_ROW]]) {
+  test(`opening a listing in a ${layout} pack does not list its business twice`, async ({ context, extensionId, serviceWorker }) => {
+    await openTestHome(context, extensionId)
+    const page = await openSearch(context, PACK_PAGE(`${row('Alpha')}${row('Beta')}`), 'pizza')
+
+    await expect.poll(async () => (await blockOfType(serviceWorker, 'local_pack'))?.listings.length, { timeout: 15000 }).toBe(2)
+    await page.evaluate((html) => document.querySelector('#pack').insertAdjacentHTML('afterend', html), OPENED_PLACE('Alpha'))
+    await page.waitForTimeout(1000)
+    await page.evaluate((html) => document.querySelector('#pack').insertAdjacentHTML('beforeend', html), row('Gamma'))
+
+    const recordedNames = async () => (await searchEvents(serviceWorker, 'block'))
+      .filter((block) => block.type === 'local_pack')
+      .map((block) => block.listings.map((listing) => listing.name))
+
+    await expect.poll(async () => (await recordedNames()).at(-1)?.includes('Gamma'), { timeout: 15000 }).toBe(true)
+    expect((await recordedNames()).filter((names) => new Set(names).size < names.length)).toEqual([])
+    expect((await recordedNames()).at(-1)).toEqual(['Alpha', 'Beta', 'Gamma'])
+  })
+}
+
 test('a listing name leaves out the ad menu inside its heading', async ({ context, extensionId, serviceWorker }) => {
   const sponsoredRow = '<div data-record-click-time="1" data-is-ad="1"><a href="/maps/place/Beta"><div role="heading">Beta<div role="dialog"><span role="heading">Menu Title</span></div></div></a><div>4.5 stars</div></div>'
 

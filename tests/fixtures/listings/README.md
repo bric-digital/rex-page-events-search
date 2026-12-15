@@ -6,6 +6,8 @@ These pages keep Google's attributes, unlike the block pages one folder up, whic
 - `pizza-near-me`, `parks-near-me` and `personal-injury-attorney-chicago-2` were saved on 2026-12-09 from a fresh signed-out Chrome profile with a US location.
 - `pizza-near-me-content-id`, `plumbers-near-me-content-id`, `starbucks-near-me-content-id`, `place-panel-restaurant`, `place-panel-landmark` and `ai-overview-places` were saved on 2026-12-12 from a test profile on live searches. In the first three, each local pack listing is a `div[data-content-id]`; the place panel pages name the place only in a header above both columns; `ai-overview-places` is an expanded AI Overview with place cards.
 
-All were scrubbed the same way: scripts, styles and comments removed, words of three or more letters replaced with made-up words except the labels detection reads, URLs scrambled except their host and the parameters detection reads, and images replaced with placeholders. Business and place names are scrubbed too, so expected names are the made-up words.
+The pages keep Google's real text, ids and attributes; only scripts, styles, comments and anything the extension added are removed. Three pages are older copies with made-up words in place of the text: `parks-near-me`, `pizza-near-me` and `personal-injury-attorney-chicago-2`. Their ids and attribute values can be made up too, so do not write a selector from them.
+
+`ai-overview-places` is the AI Overview section of a page, placed inside Google's `#rcnt`, `#center_col` and `#rso` containers.
 
 Each `<name>.listings.json` lists, in block order, the blocks of the page that have listings: `{ "type": <block type>, "listings": [[<name>, <sponsored>], ...] }`.

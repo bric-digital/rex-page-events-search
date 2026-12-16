@@ -129,6 +129,7 @@ const RULE_DETAILS = {
   },
   block_types: 'Array, optional. The block types in the order they are tried; the first match types a block. Each item has a name and any of has, has_all and is (CSS selectors) and first_heading and any_heading (jQuery selectors on headings). A configured list replaces the default list whole. Read only from a site\'s own entry. Default: the site\'s block types, listed in config.sample.json.',
   result_selector: 'String, optional. A CSS selector for one result. A labeled block that holds two or more results is recorded as one block per result. Read only from a site\'s own entry. Default [data-rpos]:not(#rhs *), [data-text-ad].',
+  ad_selector: 'String, optional. A CSS selector for one unit of the site\'s ad area, such as a text ad or a carousel. It is a block of its own when the labeled block holds anything else with a link. Read only from a site\'s own entry. Default [role="region"][aria-label="Ads"] [data-text-ad], [role="region"][aria-label="Ads"] > [data-hb].',
   fields_for_types: 'Array of strings, optional. The block types whose fields are read; other types record their fields as null. A configured list replaces the default list. Read only from a site\'s own entry. Default ["organic", "ad"].',
   button_text_types: 'Array of strings, optional. The block types where a click on a button that is not a link records the button\'s text as button_text. A configured list replaces the default list. Read only from a site\'s own entry. Default ["ai_overview"].',
   fields: {
@@ -147,6 +148,10 @@ const RULE_DETAILS = {
     right: LABEL_DETAILS,
   },
   listing_rules: {
+    ad: {
+      ...LISTING_RULE_DETAILS,
+      domain_attribute: 'String, optional. The attribute of a listing that holds its advertiser\'s domain. Without it, listings have no domain.',
+    },
     local_pack: LISTING_RULE_DETAILS,
     hotel_pack: LISTING_RULE_DETAILS,
     business_panel: LISTING_RULE_DETAILS,

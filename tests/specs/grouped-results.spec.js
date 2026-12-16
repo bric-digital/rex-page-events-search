@@ -132,3 +132,62 @@ test('a click beside the results of a group that grew after load records no bloc
 
   expect(click.type).toBe('none')
 })
+
+const carouselCard = (title, seller) => `<div data-travel-ad="1" data-dtld="${seller.toLowerCase()}.example"><div role="listitem"><a href="/goto?url=${seller}"><div>${title}</div><div>$105</div><div>${seller}</div></a></div></div>`
+const ticketsCarousel = `<div data-hb="t"><div role="heading">Sponsored tickets</div>${carouselCard('City Pass Deal', 'CityTickets')}${carouselCard('Park Day Ticket', 'ParkTickets')}</div>`
+const placeCard = (name) => `<div data-feature-id="0x1:0x2" tabindex="0"><div>${name}</div><div>Barber shop</div></div>`
+const sponsoredPlaces = `<div data-hb="t"><div>Sponsored places</div>${placeCard('Alpha Barbers')}${placeCard('Beta Barbers')}</div>`
+const emptyAdUnit = '<div data-hb="t"></div>'
+const adsArea = (content) => `<div id="tads" role="region" aria-label="Ads">${content}</div>`
+const localPack = '<div><div data-record-click-time="1"><div role="heading">Gamma Barbers</div></div><a href="/search?q=barbers&udm=local">More businesses</a></div>'
+const GROUPED_WITH_ADS = (content) => `<!doctype html><body><div id="rcnt"><div id="center_col"><div id="rso"><div>${content}</div></div></div></div></body>`
+const PLACES_BEFORE_PACK = GROUPED_WITH_ADS(`${adsArea(sponsoredPlaces + emptyAdUnit)}${localPack}`)
+const CAROUSEL_BEFORE_TEXT_AD = GROUPED_WITH_ADS(adsArea(ticketsCarousel + emptyAdUnit + textAd('Alpha')))
+
+async function clickText(page, serviceWorker, text) {
+  await page.evaluate(() => window.addEventListener('click', (event) => event.preventDefault(), true))
+  await page.getByText(text).click()
+  await expect.poll(async () => (await searchEvents(serviceWorker, 'click')).length).toBe(1)
+
+  return (await searchEvents(serviceWorker, 'click'))[0]
+}
+
+test('sponsored places above a local pack are an ad block, and the pack is its own block', async ({ context, extensionId, serviceWorker }) => {
+  await openBlocks(context, extensionId, serviceWorker, PLACES_BEFORE_PACK, 2)
+  const blocks = await foundBlocks(serviceWorker)
+
+  expect(blocks.map((block) => [block.type, block.contains_ads])).toEqual([['ad', true], ['local_pack', false]])
+  expect(blocks[0].listings).toEqual([
+    { position: 1, name: 'Alpha Barbers', sponsored: true, domain: null },
+    { position: 2, name: 'Beta Barbers', sponsored: true, domain: null },
+  ])
+})
+
+test('a click on a sponsored place records the ad block and the place, not the local pack', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openBlocks(context, extensionId, serviceWorker, PLACES_BEFORE_PACK, 2)
+  const click = await clickText(page, serviceWorker, 'Beta Barbers')
+
+  expect([click.type, click.position, click.item_position, click.item_name]).toEqual(['ad', 1, 2, 'Beta Barbers'])
+})
+
+test('a click in a local pack below sponsored places still records the pack', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openBlocks(context, extensionId, serviceWorker, PLACES_BEFORE_PACK, 2)
+  const click = await clickText(page, serviceWorker, 'Gamma Barbers')
+
+  expect([click.type, click.position, click.item_name]).toEqual(['local_pack', 2, 'Gamma Barbers'])
+})
+
+test('a click in a carousel of ads records its card and advertiser, not the text ad below it', async ({ context, extensionId, serviceWorker }) => {
+  const page = await openBlocks(context, extensionId, serviceWorker, CAROUSEL_BEFORE_TEXT_AD, 2)
+  const blocks = await foundBlocks(serviceWorker)
+  const click = await clickText(page, serviceWorker, 'City Pass Deal')
+
+  expect(blocks.map((block) => [block.type, block.domain])).toEqual([['ad', null], ['ad', 'alpha-plumbing.example']])
+  expect([click.block_id, click.link, click.item_position, click.item_name, click.item_domain]).toEqual([blocks[0].block_id, null, 1, 'City Pass Deal', 'citytickets.example'])
+})
+
+test('one text ad above a local pack is its own block', async ({ context, extensionId, serviceWorker }) => {
+  await openBlocks(context, extensionId, serviceWorker, GROUPED_WITH_ADS(`${adsArea(textAd('Alpha'))}${localPack}`), 2)
+
+  expect(await foundTypes(serviceWorker)).toEqual(['ad', 'local_pack'])
+})

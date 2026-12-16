@@ -371,7 +371,7 @@ test('the sample configuration\'s listing rules equal the module\'s default list
     return injection.result
   })
 
-  expect(Object.keys(defaultRules)).toHaveLength(5)
+  expect(Object.keys(defaultRules)).toHaveLength(6)
   expect((await sampleGoogleEntry()).listing_rules).toEqual(defaultRules)
 })
 
@@ -520,6 +520,21 @@ test('an unusable result_selector keeps the default and logs a warning', async (
 
   expect(types).toEqual(['ad', 'ad'])
   expect(warnings.filter((text) => text.startsWith('[rex-page-events-search] result_selector is ignored'))).toHaveLength(1)
+})
+
+test('a configured ad_selector makes one ad a block beside other linked content', async ({ context, extensionId, serviceWorker }) => {
+  const page = RESULTS('<div><div data-promo="1"><a href="https://promo.example/">Promo</a></div><div><a href="/search?q=barbers&udm=local">More businesses</a></div></div>')
+  const { types } = await typesWithSites(context, extensionId, serviceWorker, { google: { ad_selector: '[data-promo]' } }, page, 2)
+
+  expect(types).toEqual(['unknown', 'local_pack'])
+})
+
+test('an unusable ad_selector keeps the default and logs a warning', async ({ context, extensionId, serviceWorker }) => {
+  const warnings = watchWarnings(context)
+  const { types } = await typesWithSites(context, extensionId, serviceWorker, { google: { ad_selector: '[' } }, AD_GROUP, 2)
+
+  expect(types).toEqual(['ad', 'ad'])
+  expect(warnings.filter((text) => text.startsWith('[rex-page-events-search] ad_selector is ignored'))).toHaveLength(1)
 })
 
 test('a configured fields_for_types of organic only records ad fields as null', async ({ context, extensionId, serviceWorker }) => {

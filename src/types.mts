@@ -32,6 +32,7 @@ export interface REXPageEventsSearchSiteRuleOverrides {
   recorded_url_parameters?: string[],
   link_texts?: Partial<LinkTexts>,
   result_selector?: string,
+  ad_selector?: string,
   fields_for_types?: string[],
   button_text_types?: string[],
   listing_rules?: Record<string, ListingRule | null>,
@@ -101,6 +102,7 @@ export interface BlockRules {
   flags: Record<string, string>,
   heading_selector: string,
   result_selector?: string,
+  ad_selector?: string,
   listing_rules?: Record<string, ListingRule>,
 }
 
@@ -110,17 +112,20 @@ export interface ListingRule {
   name: string,
   page_name?: string,
   sponsored: string,
+  domain_attribute?: string,
 }
 
 export interface Listing {
   position: number,
   name: string | null,
   sponsored: boolean,
+  domain?: string | null,
 }
 
 export interface ListingClicked {
   position: number,
   name: string | null,
+  domain: string | null,
 }
 
 // The parts of a site that configuration can override.

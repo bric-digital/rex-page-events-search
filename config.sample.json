@@ -108,7 +108,7 @@
           },
           {
             "name": "ad",
-            "is": "[data-text-ad], [data-travel-ad]",
+            "is": "[data-text-ad], [data-travel-ad], [role=\"region\"][aria-label=\"Ads\"] > [data-hb]",
             "has": "[data-text-ad], [data-travel-ad]"
           },
           {
@@ -132,6 +132,7 @@
           }
         ],
         "result_selector": "[data-rpos]:not(#rhs *), [data-text-ad]",
+        "ad_selector": "[role=\"region\"][aria-label=\"Ads\"] [data-text-ad], [role=\"region\"][aria-label=\"Ads\"] > [data-hb]",
         "fields_for_types": [
           "organic",
           "ad"
@@ -140,6 +141,13 @@
           "ai_overview"
         ],
         "listing_rules": {
+          "ad": {
+            "item": "[data-travel-ad], [data-feature-id]",
+            "name": "",
+            "page_name": "",
+            "sponsored": "[data-travel-ad], [data-feature-id]",
+            "domain_attribute": "data-dtld"
+          },
           "local_pack": {
             "item": "[data-record-click-time], div[data-content-id]:not(article *)",
             "name": "[role=\"heading\"]",
@@ -196,7 +204,7 @@
         },
         "flags": {
           "contains_ads": {
-            "selector": "[data-is-ad], [data-text-ad], [data-travel-ad], [role=\"region\"][aria-label=\"Ads\"], a[href*=\"/aclk?\"], [data-rex-local-search-contains-ads=\"true\"]"
+            "selector": "[data-is-ad], [data-text-ad], [data-travel-ad], [role=\"region\"][aria-label=\"Ads\"], [role=\"region\"][aria-label=\"Ads\"] > [data-hb], a[href*=\"/aclk?\"], [data-rex-local-search-contains-ads=\"true\"]"
           }
         },
         "block_labels": {

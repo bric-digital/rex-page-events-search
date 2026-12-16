@@ -27,7 +27,7 @@ export function findBlocks(doc: Document, rules: BlockRules): FoundBlock[] {
     }
   }
 
-  return splitGroups(outermost(candidates), rules.result_selector)
+  return splitGroups(outermost(candidates), rules)
     .filter(({ element }) => hasContent(element))
     .map((candidate) => describe(candidate, rules))
 }
@@ -41,23 +41,33 @@ function outermost(candidates: Candidate[]): Candidate[] {
   })
 }
 
-function splitGroups(candidates: Candidate[], resultSelector: string | undefined): Candidate[] {
-  if (resultSelector === undefined) {
+function splitGroups(candidates: Candidate[], rules: BlockRules): Candidate[] {
+  const { result_selector: resultSelector, ad_selector: adSelector } = rules
+  const selector = [resultSelector, adSelector].filter((part) => part !== undefined).join(', ')
+
+  if (selector === '') {
     return candidates
   }
 
   return candidates.flatMap((candidate) => {
-    if (candidate.element.matches(resultSelector)) {
+    if (candidate.element.matches(selector)) {
       return [candidate]
     }
 
-    const results = outermostResults(candidate.element, resultSelector)
+    const results = outermostResults(candidate.element, selector).filter(hasContent)
+    const holdsAd = adSelector !== undefined && results.some((result) => result.matches(adSelector))
 
-    if (results.length < 2) {
+    if (results.length < 2 && holdsAd === false) {
       return [candidate]
     }
 
-    return piecesOf(candidate.element, results).map((element) => ({ element, column: candidate.column }))
+    const pieces = piecesOf(candidate.element, results)
+
+    if (pieces.length < 2) {
+      return [candidate]
+    }
+
+    return pieces.map((element) => ({ element, column: candidate.column }))
   })
 }
 
@@ -111,6 +121,7 @@ function readListings(block: Element, rule: ListingRule): Listing[] {
     position: index + 1,
     name: listingName(listing, rule),
     sponsored: listing.matches(rule.sponsored) || listing.querySelector(rule.sponsored) !== null,
+    ...(rule.domain_attribute === undefined ? {} : { domain: listingDomain(listing, rule) }),
   }))
 }
 
@@ -136,7 +147,11 @@ export function listingAt(target: Element, block: Element, rule: ListingRule): L
     return null
   }
 
-  return { position: index + 1, name: listingName(listings[index], rule) }
+  return { position: index + 1, name: listingName(listings[index], rule), domain: listingDomain(listings[index], rule) }
+}
+
+function listingDomain(listing: Element, rule: ListingRule): string | null {
+  return rule.domain_attribute === undefined ? null : listing.getAttribute(rule.domain_attribute)
 }
 
 function listingName(listing: Element, rule: ListingRule): string | null {

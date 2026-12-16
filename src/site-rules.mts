@@ -2,7 +2,7 @@ import $ from 'jquery'
 
 import { type BlockLabel, type BlockLabelOverride, type BlockType, type FieldOverride, type FieldRule, type FlagOverride, type LinkTexts, type ListingRule, type PanelRule, type REXPageEventsSearchSiteRuleOverrides, type SiteRules } from './types.mjs'
 
-const RULE_KEYS = ['block_types', 'fields', 'flags', 'block_labels', 'panel', 'host', 'path', 'query_parameter', 'recorded_url_parameters', 'link_texts', 'result_selector', 'fields_for_types', 'button_text_types', 'listing_rules']
+const RULE_KEYS = ['block_types', 'fields', 'flags', 'block_labels', 'panel', 'host', 'path', 'query_parameter', 'recorded_url_parameters', 'link_texts', 'result_selector', 'ad_selector', 'fields_for_types', 'button_text_types', 'listing_rules']
 const BLOCK_TYPE_KEYS = ['name', 'has', 'has_all', 'is', 'first_heading', 'any_heading']
 const FIELD_KEYS = ['selector', 'attribute', 'enabled']
 const FLAG_KEYS = ['selector']
@@ -51,7 +51,8 @@ export function configuredSiteRules(defaults: SiteRules, entry: REXPageEventsSea
         fields: configuredFields(defaults.block_rules.fields, entry.fields),
         flags: configuredFlags(defaults.block_rules.flags, entry.flags),
         block_labels: configuredBlockLabels(defaults.block_rules.block_labels, entry.block_labels),
-        result_selector: configuredResultSelector(defaults.block_rules.result_selector, entry.result_selector),
+        result_selector: configuredSelector('result_selector', defaults.block_rules.result_selector, entry.result_selector),
+        ad_selector: configuredSelector('ad_selector', defaults.block_rules.ad_selector, entry.ad_selector),
         fields_for_types: configuredTypeNames('fields_for_types', defaults.block_rules.fields_for_types, entry.fields_for_types),
         button_text_types: configuredTypeNames('button_text_types', defaults.block_rules.button_text_types ?? [], entry.button_text_types),
         listing_rules: configuredListingRules(defaults.block_rules.listing_rules ?? {}, entry.listing_rules),
@@ -82,7 +83,7 @@ function configuredListingRules(defaults: Record<string, ListingRule>, configure
     } else if (isUsableListingRule(rule)) {
       rules[blockType] = rule
     } else {
-      warnIgnored(`listing_rules.${blockType} is ignored and its default kept: it takes item, name, sponsored and an optional page_name, each a working CSS selector (name and page_name may be empty)`)
+      warnIgnored(`listing_rules.${blockType} is ignored and its default kept: it takes item, name, sponsored and an optional page_name, each a working CSS selector (name and page_name may be empty), and an optional domain_attribute`)
     }
   }
 
@@ -94,11 +95,12 @@ function isUsableListingRule(rule: unknown): rule is ListingRule {
     return false
   }
 
-  return hasOnlyKeys(rule, ['item', 'name', 'page_name', 'sponsored'])
+  return hasOnlyKeys(rule, ['item', 'name', 'page_name', 'sponsored', 'domain_attribute'])
     && isUsableNativeSelector(rule.item)
     && (rule.name === '' || isUsableNativeSelector(rule.name))
     && (rule.page_name === undefined || rule.page_name === '' || isUsableNativeSelector(rule.page_name))
     && isUsableNativeSelector(rule.sponsored)
+    && (rule.domain_attribute === undefined || isNonEmptyString(rule.domain_attribute))
 }
 
 function configuredBlockTypes(defaults: BlockType[], configured: unknown): BlockType[] {
@@ -183,13 +185,13 @@ function configuredText(key: string, defaultValue: string, configured: unknown, 
   return configured
 }
 
-function configuredResultSelector(defaultValue: string | undefined, configured: unknown): string | undefined {
+function configuredSelector(key: string, defaultValue: string | undefined, configured: unknown): string | undefined {
   if (configured === undefined) {
     return defaultValue
   }
 
   if (isUsableNativeSelector(configured) === false) {
-    warnIgnored('result_selector is ignored and its default kept: it takes a CSS selector')
+    warnIgnored(`${key} is ignored and its default kept: it takes a CSS selector`)
 
     return defaultValue
   }

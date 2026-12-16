@@ -26,7 +26,7 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     { name: 'direct_answer', first_heading: ':trimmedTextEquals("Weather Result")' },
     { name: 'things_to_know', first_heading: ':trimmedTextEquals("Things to know")' },
     { name: 'people_also_search_for', first_heading: ':trimmedTextEquals("People also search for")' },
-    { name: 'ad', is: '[data-text-ad], [data-travel-ad]', has: '[data-text-ad], [data-travel-ad]' },
+    { name: 'ad', is: '[data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"] > [data-hb]', has: '[data-text-ad], [data-travel-ad]' },
     { name: 'organic', has_all: ['a h3', 'cite'] },
     { name: 'directions', has: 'div[aria-label^="Directions"]' },
     { name: 'business_panel', has: 'a[href^="/maps/place/"], a[aria-label$=" reviews"]' },
@@ -46,6 +46,7 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
   fields_for_types: ['organic', 'ad'],
   button_text_types: ['ai_overview'],
   listing_rules: {
+    ad: { item: '[data-travel-ad], [data-feature-id]', name: '', page_name: '', sponsored: '[data-travel-ad], [data-feature-id]', domain_attribute: 'data-dtld' },
     local_pack: { item: '[data-record-click-time], div[data-content-id]:not(article *)', name: '[role="heading"]', page_name: '', sponsored: '[data-is-ad]' },
     hotel_pack: { item: 'a[data-lat][data-index]', name: '', page_name: '', sponsored: '[data-is-ad]' },
     business_panel: { item: ':scope:has([data-attrid="title"])', name: '[data-attrid="title"]', page_name: '', sponsored: '[data-is-ad]' },
@@ -53,10 +54,11 @@ const GOOGLE_BLOCK_RULES: BlockRules = {
     ai_overview: { item: '[role="listitem"]:has(a[href*="/maps/dir/"])', name: '', page_name: '', sponsored: '[data-is-ad]' },
   },
   flags: {
-    contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], a[href*="/aclk?"], [data-rex-local-search-contains-ads="true"]',
+    contains_ads: '[data-is-ad], [data-text-ad], [data-travel-ad], [role="region"][aria-label="Ads"], [role="region"][aria-label="Ads"] > [data-hb], a[href*="/aclk?"], [data-rex-local-search-contains-ads="true"]',
   },
   heading_selector: 'h1, h2, h3, [role="heading"]',
   result_selector: '[data-rpos]:not(#rhs *), [data-text-ad]',
+  ad_selector: '[role="region"][aria-label="Ads"] [data-text-ad], [role="region"][aria-label="Ads"] > [data-hb]',
 }
 
 const GOOGLE_SITE_RULES: SiteRules = {

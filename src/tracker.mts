@@ -467,6 +467,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
       link_role: site.linkRole(click.target, clicked.container, clicked.block.type),
       item_position: clicked.item?.position ?? null,
       item_name: clicked.item?.name ?? null,
+      item_domain: clicked.item?.domain ?? null,
       button_text: buttonText(click, clicked),
     }
 
@@ -512,7 +513,7 @@ export function startSearchPageRecording(settings: SearchSettings, site: SearchS
 
     const position = site.itemPosition(target, block, blockType)
 
-    return position === null ? null : { position, name: null }
+    return position === null ? null : { position, name: null, domain: null }
   }
 
   function record(name: string, payload: Record<string, unknown>): Promise<void> {
